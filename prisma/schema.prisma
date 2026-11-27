@@ -1,0 +1,60 @@
+// Multi-tenant SaaS foundation: tenant, subscription plan, and user roles.
+// Domain models (program, class, assessment, policy, ...) are added by later tasks.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  COACH
+  PARENT
+}
+
+model Plan {
+  id          String   @id @default(cuid())
+  name        String
+  maxStudents Int
+  maxCoaches  Int
+  tenants     Tenant[]
+
+  @@map("plans")
+}
+
+model Tenant {
+  id        String       @id @default(cuid())
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(TRIAL)
+  planId    String?
+  plan      Plan?        @relation(fields: [planId], references: [id])
+  expiresAt DateTime?
+  createdAt DateTime     @default(now())
+  users     User[]
+
+  @@map("tenants")
+}
+
+model User {
+  id       String  @id @default(cuid())
+  email    String  @unique
+  role     Role
+  // Nullable only for OWNER (platform super-admin); all tenant roles require a tenant.
+  tenantId String?
+  tenant   Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@map("users")
+}
