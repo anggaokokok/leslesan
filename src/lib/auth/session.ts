@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Role } from '@prisma/client'
 
 /**
@@ -10,29 +11,52 @@ export type SessionUser = {
   tenantId: string | null
 }
 
-// Authentication wiring (cookies/JWT) is intentionally outside this task.
-// This holder is the single source of truth guards read from; the app bootstrap
-// (or a test) installs the active session through setSession().
-let currentSession: SessionUser | null = null
+/** Stable, machine-readable authorization failure codes. */
+export type AuthErrorCode = 'UNAUTHORIZED' | 'FORBIDDEN'
 
 /**
- * Install the active session for subsequent guard calls.
+ * Authorization failure carrying a stable code so callers never parse the
+ * human-readable message to decide between HTTP 401 and 403.
+ */
+export class AuthorizationError extends Error {
+  readonly code: AuthErrorCode
+
+  constructor(code: AuthErrorCode, detail: string) {
+    super(`${code}: ${detail}`)
+    this.name = 'AuthorizationError'
+    this.code = code
+  }
+}
+
+// Request-scoped session storage. A module-level variable would be shared by
+// every request in a worker and could leak across the `await` in each guard.
+const sessionStorage = new AsyncLocalStorage<SessionUser>()
+
+/**
+ * Run `fn` with `user` bound to the current async context.
+ *
+ * Request handlers should call this once at the boundary so every guard in
+ * that request observes only its own session.
  *
  * Args:
- *   user: The authenticated user, or null to clear the session.
+ *   user: The authenticated user for this async context.
+ *   fn: The work to execute inside the context.
+ *
+ * Returns:
+ *   The resolved value of `fn`.
  */
-export function setSession(user: SessionUser | null): void {
-  currentSession = user
+export function runWithSession<T>(user: SessionUser, fn: () => Promise<T>): Promise<T> {
+  return sessionStorage.run(user, fn)
 }
 
 /**
- * Return the current authenticated user, or null for an anonymous request.
+ * Return the current request's authenticated user, or null when anonymous.
  *
  * Returns:
- *   The active SessionUser, or null when no session has been installed.
+ *   The SessionUser bound to the current async context, or null.
  */
 export async function getSession(): Promise<SessionUser | null> {
-  return currentSession
+  return sessionStorage.getStore() ?? null
 }
 
 /**
@@ -45,18 +69,18 @@ export async function getSession(): Promise<SessionUser | null> {
  *   The authenticated SessionUser.
  *
  * Raises:
- *   Error: UNAUTHORIZED when there is no active session.
- *   Error: FORBIDDEN when the user's role is not in `roles`.
+ *   AuthorizationError: UNAUTHORIZED when there is no active session.
+ *   AuthorizationError: FORBIDDEN when the user's role is not in `roles`.
  */
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const user = await getSession()
 
   if (user === null) {
-    throw new Error('UNAUTHORIZED: no active session')
+    throw new AuthorizationError('UNAUTHORIZED', 'no active session')
   }
 
   if (!roles.includes(user.role)) {
-    throw new Error('FORBIDDEN: role not permitted')
+    throw new AuthorizationError('FORBIDDEN', 'role not permitted')
   }
 
   return user
@@ -73,10 +97,10 @@ export async function requireRole(...roles: Role[]): Promise<SessionUser> {
  *   tenantId: The tenant that owns the data being accessed.
  *
  * Raises:
- *   Error: FORBIDDEN on a tenant mismatch for a non-OWNER role.
+ *   AuthorizationError: FORBIDDEN on a tenant mismatch for a non-OWNER role.
  */
 export function assertTenantAccess(user: SessionUser, tenantId: string): void {
   if (user.role !== 'OWNER' && user.tenantId !== tenantId) {
-    throw new Error('FORBIDDEN: tenant mismatch')
+    throw new AuthorizationError('FORBIDDEN', 'tenant mismatch')
   }
 }

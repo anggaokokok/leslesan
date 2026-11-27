@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth/session'
+import { AuthorizationError, getSession } from '@/lib/auth/session'
 
 /**
  * Require an authenticated user that is scoped to a concrete tenant.
@@ -12,18 +12,18 @@ import { getSession } from '@/lib/auth/session'
  *   The userId and tenantId of the current tenant-scoped user.
  *
  * Raises:
- *   Error: UNAUTHORIZED when there is no active session.
- *   Error: FORBIDDEN when the user has no tenantId.
+ *   AuthorizationError: UNAUTHORIZED when there is no active session.
+ *   AuthorizationError: FORBIDDEN when the user has no tenantId.
  */
 export async function requireTenant(): Promise<{ userId: string; tenantId: string }> {
   const user = await getSession()
 
   if (user === null) {
-    throw new Error('UNAUTHORIZED: no active session')
+    throw new AuthorizationError('UNAUTHORIZED', 'no active session')
   }
 
   if (user.tenantId === null) {
-    throw new Error('FORBIDDEN: tenant context required')
+    throw new AuthorizationError('FORBIDDEN', 'tenant context required')
   }
 
   return { userId: user.id, tenantId: user.tenantId }
