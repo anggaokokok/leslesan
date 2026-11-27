@@ -7,7 +7,6 @@ import { createSession, getSessionRoster } from '@/server/actions/session'
 const asAdminA: SessionUser = { id: 'a1', role: 'ADMIN', tenantId: 'tenant-a' }
 const asCoachA: SessionUser = { id: 'c1', role: 'COACH', tenantId: 'tenant-a' }
 const asParentA: SessionUser = { id: 'p1', role: 'PARENT', tenantId: 'tenant-a' }
-const asCoachB: SessionUser = { id: 'c2', role: 'COACH', tenantId: 'tenant-b' }
 const asOwner: SessionUser = { id: 'o1', role: 'OWNER', tenantId: null }
 
 const heldAt = new Date('2026-11-27T09:00:00.000Z')
