@@ -1,5 +1,6 @@
 // Multi-tenant SaaS foundation: tenant, subscription plan, and user roles.
-// Domain models (program, class, assessment, policy, ...) are added by later tasks.
+// Domain models for programs, classes, levels, and checklists live here too.
+// Assessment, policy, and promotion models are added by later tasks.
 
 generator client {
   provider = "prisma-client-js"
@@ -57,4 +58,93 @@ model User {
   tenant   Tenant? @relation(fields: [tenantId], references: [id])
 
   @@map("users")
+}
+
+enum ProgramKind {
+  SPORT
+  MUSIC
+}
+
+// tenantId is a scalar marker: tenant scoping is enforced in the action layer,
+// and v1 has no navigation from a program back to its tenant.
+model Program {
+  id        String          @id @default(cuid())
+  tenantId  String
+  name      String
+  kind      ProgramKind
+  kelas     Kelas[]
+  levels    Level[]
+  checklist ChecklistItem[]
+
+  @@map("programs")
+}
+
+// "Kelas" is the Indonesian domain term for a class/cohort.
+model Kelas {
+  id          String         @id @default(cuid())
+  tenantId    String
+  programId   String
+  program     Program        @relation(fields: [programId], references: [id])
+  name        String
+  enrollments Enrollment[]
+  sessions    ClassSession[]
+
+  @@map("kelas")
+}
+
+model Enrollment {
+  id        String  @id @default(cuid())
+  kelasId   String
+  kelas     Kelas   @relation(fields: [kelasId], references: [id])
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id])
+
+  @@map("enrollments")
+}
+
+// parentId stores the id of the guardian User; no required relation in v1.
+model Student {
+  id          String       @id @default(cuid())
+  tenantId    String
+  name        String
+  parentId    String?
+  enrollments Enrollment[]
+
+  @@map("students")
+}
+
+model ClassSession {
+  id      String   @id @default(cuid())
+  kelasId String
+  kelas   Kelas    @relation(fields: [kelasId], references: [id])
+  // coachId stores the id of the coach User; resolved via the action layer.
+  coachId String
+  heldAt  DateTime
+
+  @@map("class_sessions")
+}
+
+// Level ladder is per program; promotion mechanics stay per tenant.
+model Level {
+  id        String          @id @default(cuid())
+  programId String
+  program   Program         @relation(fields: [programId], references: [id])
+  name      String
+  order     Int
+  checklist ChecklistItem[]
+
+  @@map("levels")
+}
+
+// Checklist items belong to a program and are grouped under one of its levels.
+model ChecklistItem {
+  id        String  @id @default(cuid())
+  programId String
+  program   Program @relation(fields: [programId], references: [id])
+  levelId   String
+  level     Level   @relation(fields: [levelId], references: [id])
+  name      String
+  order     Int
+
+  @@map("checklist_items")
 }
