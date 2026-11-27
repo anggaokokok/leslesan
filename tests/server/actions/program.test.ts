@@ -1,3 +1,4 @@
+import type { Kelas, Program, Student } from '@prisma/client'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { runWithSession, type SessionUser } from '@/lib/auth/session'
 import { db } from '@/lib/db'
@@ -10,19 +11,18 @@ import {
 } from '@/server/actions/program'
 
 const asAdminA: SessionUser = { id: 'a1', role: 'ADMIN', tenantId: 'tenant-a' }
-const asAdminB: SessionUser = { id: 'a2', role: 'ADMIN', tenantId: 'tenant-b' }
 const asCoachA: SessionUser = { id: 'c1', role: 'COACH', tenantId: 'tenant-a' }
 const asOwner: SessionUser = { id: 'o1', role: 'OWNER', tenantId: null }
 
-async function makeProgram(tenantId: string, name = 'Renang') {
+async function makeProgram(tenantId: string, name = 'Renang'): Promise<Program> {
   return db.program.create({ data: { tenantId, name, kind: 'SPORT' } })
 }
 
-async function makeKelas(tenantId: string, programId: string, name = 'Senin Pagi') {
+async function makeKelas(tenantId: string, programId: string, name = 'Senin Pagi'): Promise<Kelas> {
   return db.kelas.create({ data: { tenantId, programId, name } })
 }
 
-async function makeStudent(tenantId: string, name = 'Budi') {
+async function makeStudent(tenantId: string, name = 'Budi'): Promise<Student> {
   return db.student.create({ data: { tenantId, name } })
 }
 
