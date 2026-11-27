@@ -1,0 +1,182 @@
+import { ProgramKind } from '@prisma/client'
+import { db } from '@/lib/db'
+import { requireTenant } from '@/lib/tenant/context'
+import {
+  addChecklistItem,
+  addLevel,
+  createKelas,
+  createProgram,
+  enrollStudent,
+} from '@/server/actions/program'
+
+export default async function ProgramsPage() {
+  const { tenantId } = await requireTenant()
+
+  async function createProgramAction(formData: FormData): Promise<void> {
+    'use server'
+    await createProgram({
+      name: String(formData.get('name') ?? ''),
+      kind: String(formData.get('kind') ?? '') as ProgramKind,
+    })
+  }
+
+  async function addLevelAction(formData: FormData): Promise<void> {
+    'use server'
+    await addLevel(
+      String(formData.get('programId') ?? ''),
+      String(formData.get('name') ?? ''),
+      Number(formData.get('order') ?? 0),
+    )
+  }
+
+  async function addChecklistItemAction(formData: FormData): Promise<void> {
+    'use server'
+    await addChecklistItem(
+      String(formData.get('programId') ?? ''),
+      String(formData.get('levelId') ?? ''),
+      String(formData.get('name') ?? ''),
+      Number(formData.get('order') ?? 0),
+    )
+  }
+
+  async function createKelasAction(formData: FormData): Promise<void> {
+    'use server'
+    await createKelas({
+      programId: String(formData.get('programId') ?? ''),
+      name: String(formData.get('name') ?? ''),
+    })
+  }
+
+  async function enrollStudentAction(formData: FormData): Promise<void> {
+    'use server'
+    await enrollStudent(
+      String(formData.get('kelasId') ?? ''),
+      String(formData.get('studentId') ?? ''),
+    )
+  }
+
+  const [programs, students] = await Promise.all([
+    db.program.findMany({
+      where: { tenantId },
+      include: { levels: { orderBy: { order: 'asc' } }, kelas: true },
+    }),
+    db.student.findMany({ where: { tenantId } }),
+  ])
+
+  return (
+    <main className="mx-auto max-w-6xl p-6">
+      <h1 className="mb-4 text-2xl font-semibold">Admin — Setup Program dan Kelas</h1>
+
+      <form action={createProgramAction} className="mb-6 flex flex-wrap gap-2">
+        <input
+          name="name"
+          placeholder="Nama program"
+          required
+          className="rounded border px-2 py-1"
+        />
+        <select name="kind" className="rounded border px-2 py-1">
+          {Object.values(ProgramKind).map((kind) => (
+            <option key={kind} value={kind}>
+              {kind}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="rounded bg-blue-600 px-3 py-1 text-white">
+          Buat program
+        </button>
+      </form>
+
+      {programs.map((program) => (
+        <section key={program.id} className="mb-8 rounded border p-4">
+          <h2 className="mb-2 text-xl font-semibold">
+            {program.name} ({program.kind})
+          </h2>
+
+          <form action={addLevelAction} className="mb-2 flex flex-wrap gap-2">
+            <input type="hidden" name="programId" value={program.id} />
+            <input
+              name="name"
+              placeholder="Nama jenjang"
+              required
+              className="rounded border px-2 py-1"
+            />
+            <input
+              name="order"
+              type="number"
+              min={1}
+              defaultValue={1}
+              className="w-20 rounded border px-2 py-1"
+            />
+            <button type="submit" className="rounded bg-green-600 px-3 py-1 text-white">
+              Tambah jenjang
+            </button>
+          </form>
+
+          <ul className="mb-2">
+            {program.levels.map((level) => (
+              <li key={level.id} className="mb-1">
+                <span>
+                  {level.order}. {level.name}
+                </span>
+                <form action={addChecklistItemAction} className="ml-4 flex flex-wrap gap-2">
+                  <input type="hidden" name="programId" value={program.id} />
+                  <input type="hidden" name="levelId" value={level.id} />
+                  <input
+                    name="name"
+                    placeholder="Item checklist"
+                    required
+                    className="rounded border px-2 py-1"
+                  />
+                  <input
+                    name="order"
+                    type="number"
+                    min={1}
+                    defaultValue={1}
+                    className="w-20 rounded border px-2 py-1"
+                  />
+                  <button type="submit" className="rounded bg-green-600 px-3 py-1 text-white">
+                    Tambah item
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+
+          <form action={createKelasAction} className="mb-2 flex flex-wrap gap-2">
+            <input type="hidden" name="programId" value={program.id} />
+            <input
+              name="name"
+              placeholder="Nama kelas"
+              required
+              className="rounded border px-2 py-1"
+            />
+            <button type="submit" className="rounded bg-blue-600 px-3 py-1 text-white">
+              Buat kelas
+            </button>
+          </form>
+
+          <ul>
+            {program.kelas.map((kelas) => (
+              <li key={kelas.id} className="mb-1">
+                <span>{kelas.name}</span>
+                <form action={enrollStudentAction} className="ml-4 flex flex-wrap gap-2">
+                  <input type="hidden" name="kelasId" value={kelas.id} />
+                  <select name="studentId" className="rounded border px-2 py-1">
+                    {students.map((student) => (
+                      <option key={student.id} value={student.id}>
+                        {student.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="rounded bg-green-600 px-3 py-1 text-white">
+                    Daftarkan murid
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </main>
+  )
+}
