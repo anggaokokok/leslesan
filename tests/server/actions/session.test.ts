@@ -1,0 +1,167 @@
+import type { ClassSession, Kelas, Student } from '@prisma/client'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { runWithSession, type SessionUser } from '@/lib/auth/session'
+import { db } from '@/lib/db'
+import { createSession, getSessionRoster } from '@/server/actions/session'
+
+const asAdminA: SessionUser = { id: 'a1', role: 'ADMIN', tenantId: 'tenant-a' }
+const asCoachA: SessionUser = { id: 'c1', role: 'COACH', tenantId: 'tenant-a' }
+const asParentA: SessionUser = { id: 'p1', role: 'PARENT', tenantId: 'tenant-a' }
+const asCoachB: SessionUser = { id: 'c2', role: 'COACH', tenantId: 'tenant-b' }
+const asOwner: SessionUser = { id: 'o1', role: 'OWNER', tenantId: null }
+
+const heldAt = new Date('2026-11-27T09:00:00.000Z')
+
+async function makeKelas(tenantId: string, id = 'kelas-1'): Promise<Kelas> {
+  const program = await db.program.create({ data: { tenantId, name: 'Renang', kind: 'SPORT' } })
+  return db.kelas.create({
+    data: { id, tenantId, programId: program.id, name: 'Senin Pagi' },
+  })
+}
+
+async function makeStudent(id: string, tenantId = 'tenant-a'): Promise<Student> {
+  return db.student.create({ data: { id, tenantId, name: id } })
+}
+
+async function makeSession(kelasId: string, id = 'session-1'): Promise<ClassSession> {
+  return db.classSession.create({ data: { id, kelasId, coachId: 'c1', heldAt } })
+}
+
+describe('sesi latihan dan roster murid dari enrollment', () => {
+  beforeEach(async () => {
+    // Child -> parent: session/enrollment reference kelas and student.
+    await db.classSession.deleteMany()
+    await db.enrollment.deleteMany()
+    await db.kelas.deleteMany()
+    await db.student.deleteMany()
+    await db.program.deleteMany()
+    await db.user.deleteMany()
+    await db.tenant.deleteMany()
+  })
+
+  afterAll(async () => {
+    await db.$disconnect()
+  })
+
+  describe('getSessionRoster', () => {
+    it('roster berasal dari enrollment, bukan daftar manual', async () => {
+      const kelas = await makeKelas('tenant-a')
+      await makeStudent('student-1')
+      await makeStudent('student-2')
+      await makeStudent('student-3') // not enrolled
+      await db.enrollment.createMany({
+        data: [
+          { kelasId: kelas.id, studentId: 'student-1' },
+          { kelasId: kelas.id, studentId: 'student-2' },
+        ],
+      })
+      await makeSession(kelas.id)
+
+      const roster = await runWithSession(asCoachA, () => getSessionRoster('session-1'))
+
+      expect(roster.map((s) => s.id)).toEqual(['student-1', 'student-2'])
+    })
+
+    it('hanya mengembalikan murid tenant yang bersangkutan', async () => {
+      const kelas = await makeKelas('tenant-a')
+      await makeStudent('student-1', 'tenant-a')
+      await makeStudent('student-b', 'tenant-b')
+      await db.enrollment.createMany({
+        data: [
+          { kelasId: kelas.id, studentId: 'student-1' },
+          { kelasId: kelas.id, studentId: 'student-b' },
+        ],
+      })
+      await makeSession(kelas.id)
+
+      const roster = await runWithSession(asCoachA, () => getSessionRoster('session-1'))
+
+      expect(roster.map((s) => s.id)).toEqual(['student-1'])
+    })
+
+    it('menolak sesi milik tenant lain', async () => {
+      const kelasB = await makeKelas('tenant-b', 'kelas-b')
+      await makeSession(kelasB.id, 'session-b')
+
+      await expect(
+        runWithSession(asCoachA, () => getSessionRoster('session-b')),
+      ).rejects.toThrow('FORBIDDEN')
+    })
+
+    it('ditolak tanpa sesi aktif', async () => {
+      await expect(getSessionRoster('session-1')).rejects.toThrow('UNAUTHORIZED')
+    })
+  })
+
+  describe('createSession', () => {
+    it('membuat sesi untuk kelas milik tenant sendiri', async () => {
+      const kelas = await makeKelas('tenant-a')
+
+      const session = await runWithSession(asCoachA, () =>
+        createSession(kelas.id, 'c1', heldAt),
+      )
+
+      expect(session.kelasId).toBe(kelas.id)
+      expect(session.coachId).toBe('c1')
+      expect(session.heldAt).toEqual(heldAt)
+    })
+
+    it('admin juga bisa membuat sesi', async () => {
+      const kelas = await makeKelas('tenant-a')
+
+      const session = await runWithSession(asAdminA, () =>
+        createSession(kelas.id, 'a1', heldAt),
+      )
+
+      expect(session.kelasId).toBe(kelas.id)
+    })
+
+    it('ditolak tanpa sesi aktif', async () => {
+      const kelas = await makeKelas('tenant-a')
+
+      await expect(createSession(kelas.id, 'c1', heldAt)).rejects.toThrow('UNAUTHORIZED')
+    })
+
+    it('ditolak untuk role yang tidak diizinkan', async () => {
+      const kelas = await makeKelas('tenant-a')
+
+      await expect(
+        runWithSession(asParentA, () => createSession(kelas.id, 'p1', heldAt)),
+      ).rejects.toThrow('FORBIDDEN')
+    })
+
+    it('ditolak untuk kelas tenant lain', async () => {
+      const kelasB = await makeKelas('tenant-b', 'kelas-b')
+
+      await expect(
+        runWithSession(asCoachA, () => createSession(kelasB.id, 'c1', heldAt)),
+      ).rejects.toThrow('FORBIDDEN')
+      expect(await db.classSession.count()).toBe(0)
+    })
+
+    it('ditolak saat tenant berstatus expired', async () => {
+      await db.tenant.create({
+        data: { id: 'tenant-expired', name: 'Expired', slug: 'expired', status: 'EXPIRED' },
+      })
+      const kelas = await makeKelas('tenant-expired', 'kelas-expired')
+      const asExpiredCoach: SessionUser = {
+        id: 'ce',
+        role: 'COACH',
+        tenantId: 'tenant-expired',
+      }
+
+      await expect(
+        runWithSession(asExpiredCoach, () => createSession(kelas.id, 'ce', heldAt)),
+      ).rejects.toThrow('TENANT_READ_ONLY')
+      expect(await db.classSession.count()).toBe(0)
+    })
+
+    it('ditolak untuk owner tanpa konteks tenant', async () => {
+      const kelas = await makeKelas('tenant-a')
+
+      await expect(
+        runWithSession(asOwner, () => createSession(kelas.id, 'o1', heldAt)),
+      ).rejects.toThrow('FORBIDDEN')
+    })
+  })
+})
