@@ -1,6 +1,6 @@
 // Multi-tenant SaaS foundation: tenant, subscription plan, and user roles.
 // Domain models for programs, classes, levels, and checklists live here too.
-// Assessment and policy models live here; promotion models are added later.
+// Assessment, policy, and promotion models live here.
 
 generator client {
   provider = "prisma-client-js"
@@ -165,7 +165,10 @@ enum AssessmentKind {
 model AssessmentEvent {
   id            String         @id @default(cuid())
   kind          AssessmentKind
-  sessionId     String
+  // Null only for non-session events (PROMOTION and other direct writes).
+  // Session-bound kinds (SCORE/CORRECTION/EXAM/POINTS from a class session)
+  // always carry a real session; correction refuses session-less originals.
+  sessionId     String?
   studentId     String
   actorId       String
   // JSON payload shape depends on kind: SCORE/CORRECTION hold checklist items,
@@ -196,4 +199,34 @@ model Policy {
 
   @@unique([tenantId, version])
   @@map("policies")
+}
+
+// Immutable coach decision to promote a student. basis is the approve-time
+// evaluatePolicy evidence snapshot; clientKey is unique for double-approve
+// idempotency (same pattern as AssessmentEvent.clientKey).
+model PromotionDecision {
+  id            String   @id @default(cuid())
+  studentId     String
+  fromLevelId   String
+  toLevelId     String
+  // JSON: { eligible, evidence } from evaluatePolicy at approve time.
+  basis         Json
+  // Session user id resolved server-side — never from the client.
+  approverId    String
+  policyVersion Int
+  createdAt     DateTime @default(now())
+  clientKey     String   @unique
+
+  @@map("promotion_decisions")
+}
+
+// Indexed current level per student (no Student.currentLevelId column).
+// Upserted only by approvePromotion; dry-run never writes here.
+model LevelProgress {
+  id             String   @id @default(cuid())
+  studentId      String   @unique
+  currentLevelId String
+  updatedAt      DateTime @updatedAt
+
+  @@map("level_progresses")
 }

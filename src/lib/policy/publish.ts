@@ -144,7 +144,7 @@ export async function getPolicyByVersion(
  * Returns:
  *   The active document, or the implicit v1 baseline when none is effective.
  */
-async function getActivePolicyDocument(tenantId: string): Promise<PolicyDocument> {
+export async function getActivePolicyDocument(tenantId: string): Promise<PolicyDocument> {
   const active = await db.policy.findFirst({
     where: { tenantId, effectiveFrom: { lte: new Date() } },
     orderBy: { version: 'desc' },

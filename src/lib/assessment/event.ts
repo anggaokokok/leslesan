@@ -72,19 +72,25 @@ async function resolveSessionTenant(sessionId: string): Promise<string> {
  *   eventId: Id of the event being superseded.
  *
  * Returns:
- *   The original AssessmentEvent.
+ *   The original AssessmentEvent and the tenantId owning its session.
  *
  * Raises:
  *   AuthorizationError: UNAUTHORIZED/FORBIDDEN as above; also when the
- *     original event does not exist.
+ *     original event does not exist or has no session (PROMOTION etc.).
  */
-async function resolveOriginalEvent(eventId: string): Promise<AssessmentEvent> {
+async function resolveOriginalEvent(
+  eventId: string,
+): Promise<{ event: AssessmentEvent; tenantId: string }> {
   const original = await db.assessmentEvent.findUnique({ where: { id: eventId } })
   if (original === null) {
     throw new AuthorizationError('FORBIDDEN', 'event not found')
   }
-  await resolveSessionTenant(original.sessionId)
-  return original
+  // Corrections only apply to session-bound events (PROMOTION has sessionId null).
+  if (original.sessionId === null) {
+    throw new AuthorizationError('FORBIDDEN', 'event has no session')
+  }
+  const tenantId = await resolveSessionTenant(original.sessionId)
+  return { event: original, tenantId }
 }
 
 /**
@@ -189,8 +195,7 @@ async function _recordCorrection(input: RecordCorrectionInput): Promise<Assessme
     throw new AuthorizationError('FORBIDDEN', 'tenant context required')
   }
 
-  const original = await resolveOriginalEvent(input.eventId)
-  const tenantId = await resolveSessionTenant(original.sessionId)
+  const { event: original, tenantId } = await resolveOriginalEvent(input.eventId)
   await assertTenantWritable(tenantId)
 
   const existing = await findByIdempotencyKey(input.clientKey)
