@@ -150,3 +150,34 @@ model ChecklistItem {
 
   @@map("checklist_items")
 }
+
+// Append-only assessment history. Corrections never edit prior rows — they
+// insert a new CORRECTION with supersedesId pointing at the original.
+enum AssessmentKind {
+  SCORE
+  CORRECTION
+  EXAM
+  POINTS
+  PROMOTION
+}
+
+model AssessmentEvent {
+  id            String         @id @default(cuid())
+  kind          AssessmentKind
+  sessionId     String
+  studentId     String
+  actorId       String
+  // JSON payload shape depends on kind: SCORE/CORRECTION hold checklist items,
+  // POINTS hold point deltas, EXAM holds a score, PROMOTION holds level ids.
+  payload       Json
+  // Policy version active when the event was recorded (never re-evaluated).
+  policyVersion Int
+  // Set on CORRECTION/EXAM supersessions; the original row stays immutable.
+  supersedesId  String?
+  note          String?
+  // Optional client-generated key for double-submit idempotency.
+  clientKey     String?        @unique
+  createdAt     DateTime       @default(now())
+
+  @@map("assessment_events")
+}

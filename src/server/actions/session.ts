@@ -91,3 +91,58 @@ async function _getSessionRoster(sessionId: string): Promise<Student[]> {
 }
 
 export const getSessionRoster = withSession(_getSessionRoster)
+
+/** Session row with its kelas + program for the coach scoring screen. */
+export type SessionDetail = {
+  session: ClassSession
+  kelas: { id: string; name: string; tenantId: string; programId: string }
+  program: { id: string; name: string; kind: string }
+}
+
+/**
+ * Load one class session with its kelas and program, scoped to the caller's tenant.
+ *
+ * Args:
+ *   sessionId: Id of the session to load.
+ *
+ * Returns:
+ *   Session, kelas, and program metadata for the coach page.
+ *
+ * Raises:
+ *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN when the
+ *     session's kelas belongs to another tenant, or when the session is missing.
+ */
+async function _getSessionDetail(sessionId: string): Promise<SessionDetail> {
+  const { tenantId } = await requireTenant()
+  const session = await db.classSession.findUnique({
+    where: { id: sessionId },
+    include: { kelas: { include: { program: true } } },
+  })
+  if (session === null) {
+    throw new AuthorizationError('FORBIDDEN', 'session not found')
+  }
+  if (session.kelas.tenantId !== tenantId) {
+    throw new AuthorizationError('FORBIDDEN', 'tenant mismatch')
+  }
+  return {
+    session: {
+      id: session.id,
+      kelasId: session.kelasId,
+      coachId: session.coachId,
+      heldAt: session.heldAt,
+    },
+    kelas: {
+      id: session.kelas.id,
+      name: session.kelas.name,
+      tenantId: session.kelas.tenantId,
+      programId: session.kelas.programId,
+    },
+    program: {
+      id: session.kelas.program.id,
+      name: session.kelas.program.name,
+      kind: session.kelas.program.kind,
+    },
+  }
+}
+
+export const getSessionDetail = withSession(_getSessionDetail)
