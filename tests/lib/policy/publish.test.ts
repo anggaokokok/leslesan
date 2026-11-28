@@ -86,7 +86,11 @@ async function makeSessionFixture(
 describe('policy publish dan dry-run', () => {
   beforeEach(async () => {
     // Child -> parent: policy references tenant; events have no FKs.
+    // Full cascade order — clears leftovers from sibling suites.
     await db.assessmentEvent.deleteMany()
+    await db.promotionDecision.deleteMany()
+    await db.levelProgress.deleteMany()
+    await db.policy.deleteMany()
     await db.checklistItem.deleteMany()
     await db.level.deleteMany()
     await db.classSession.deleteMany()
@@ -94,7 +98,6 @@ describe('policy publish dan dry-run', () => {
     await db.kelas.deleteMany()
     await db.student.deleteMany()
     await db.program.deleteMany()
-    await db.policy.deleteMany()
     await db.user.deleteMany()
     await db.tenant.deleteMany()
   })

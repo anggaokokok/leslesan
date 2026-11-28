@@ -29,6 +29,11 @@ async function makeStudent(tenantId: string, name = 'Budi'): Promise<Student> {
 describe('setup program dan kelas oleh admin', () => {
   beforeEach(async () => {
     // Child -> parent: checklist/level reference program, enrollment references kelas and student.
+    // Full cascade order — clears leftovers from sibling suites (policy FK to tenant).
+    await db.assessmentEvent.deleteMany()
+    await db.promotionDecision.deleteMany()
+    await db.levelProgress.deleteMany()
+    await db.policy.deleteMany()
     await db.checklistItem.deleteMany()
     await db.level.deleteMany()
     await db.classSession.deleteMany()

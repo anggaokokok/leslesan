@@ -10,6 +10,11 @@ const asOwner: SessionUser = { id: 'o1', role: 'OWNER', tenantId: null }
 describe('crud murid oleh admin', () => {
   beforeEach(async () => {
     // Child -> parent: checklist/level reference program, enrollment references kelas and student.
+    // Full cascade order — clears leftovers from sibling suites (policy FK to tenant).
+    await db.assessmentEvent.deleteMany()
+    await db.promotionDecision.deleteMany()
+    await db.levelProgress.deleteMany()
+    await db.policy.deleteMany()
     await db.checklistItem.deleteMany()
     await db.level.deleteMany()
     await db.classSession.deleteMany()

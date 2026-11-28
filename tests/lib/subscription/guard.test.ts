@@ -4,6 +4,18 @@ import { assertTenantWritable, SubscriptionError } from '@/lib/subscription/guar
 
 describe('assertTenantWritable', () => {
   beforeEach(async () => {
+    // Full cascade order — clears leftovers from sibling suites (policy FK to tenant).
+    await db.assessmentEvent.deleteMany()
+    await db.promotionDecision.deleteMany()
+    await db.levelProgress.deleteMany()
+    await db.policy.deleteMany()
+    await db.checklistItem.deleteMany()
+    await db.level.deleteMany()
+    await db.classSession.deleteMany()
+    await db.enrollment.deleteMany()
+    await db.kelas.deleteMany()
+    await db.student.deleteMany()
+    await db.program.deleteMany()
     await db.user.deleteMany()
     await db.tenant.deleteMany()
     await db.plan.deleteMany()

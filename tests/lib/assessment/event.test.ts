@@ -71,7 +71,12 @@ async function makeSessionFixture(
 
 describe('assessment events append-only', () => {
   beforeEach(async () => {
+    // Full cascade order — clears leftovers from sibling suites (promotion
+    // publishes Policy rows that FK to tenant).
     await db.assessmentEvent.deleteMany()
+    await db.promotionDecision.deleteMany()
+    await db.levelProgress.deleteMany()
+    await db.policy.deleteMany()
     await db.checklistItem.deleteMany()
     await db.level.deleteMany()
     await db.classSession.deleteMany()
