@@ -17,6 +17,9 @@ import {
 import { requireTenant } from '@/lib/tenant/context'
 import { logout } from '@/server/actions/auth'
 
+// Auth-guarded page: never prerender at build time (no session cookie there).
+export const dynamic = 'force-dynamic'
+
 /**
  * Parent progress view: one card per child, read-only.
  *

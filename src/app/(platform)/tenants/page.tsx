@@ -3,6 +3,9 @@ import { TenantStatus } from '@prisma/client'
 import { db } from '@/lib/db'
 import { createTenant, listTenants, setTenantStatus } from '@/server/actions/tenant'
 
+// Auth-guarded page: never prerender at build time (no session cookie there).
+export const dynamic = 'force-dynamic'
+
 /**
  * Owner console — list tenants and manage status/plan.
  *

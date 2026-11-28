@@ -11,6 +11,9 @@ import {
 } from '@/server/actions/program'
 import { logout } from '@/server/actions/auth'
 
+// Auth-guarded page: never prerender at build time (no session cookie there).
+export const dynamic = 'force-dynamic'
+
 /**
  * Admin setup for programs, levels, checklists, classes, and enrollments.
  *

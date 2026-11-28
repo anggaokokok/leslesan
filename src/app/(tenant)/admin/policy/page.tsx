@@ -5,6 +5,9 @@ import { requireTenant } from '@/lib/tenant/context'
 import { logout } from '@/server/actions/auth'
 import { PolicyWorkbench } from './workbench'
 
+// Auth-guarded page: never prerender at build time (no session cookie there).
+export const dynamic = 'force-dynamic'
+
 /**
  * Starter document shown when the tenant has never published a policy.
  * Valid against the closed schema: POINTS sum ≥ 60 gated by a coach approver.
