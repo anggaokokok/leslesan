@@ -1,5 +1,6 @@
 'use server'
 
+import { withSession } from '@/lib/auth/boundary'
 import type {
   ChecklistItem,
   Enrollment,
@@ -44,11 +45,13 @@ async function assertAdminWrite(tenantId: string): Promise<void> {
  *     non-admin role or an owner without tenant context.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
  */
-export async function createProgram(input: { name: string; kind: ProgramKind }): Promise<Program> {
+async function _createProgram(input: { name: string; kind: ProgramKind }): Promise<Program> {
   const { tenantId } = await requireTenant()
   await assertAdminWrite(tenantId)
   return db.program.create({ data: { tenantId, name: input.name, kind: input.kind } })
 }
+
+export const createProgram = withSession(_createProgram)
 
 /**
  * Add a level to a program owned by the current admin's tenant.
@@ -65,12 +68,14 @@ export async function createProgram(input: { name: string; kind: ProgramKind }):
  *   AuthorizationError: FORBIDDEN when the program belongs to another tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
  */
-export async function addLevel(programId: string, name: string, order: number): Promise<Level> {
+async function _addLevel(programId: string, name: string, order: number): Promise<Level> {
   await requireTenant()
   const program = await db.program.findUniqueOrThrow({ where: { id: programId } })
   await assertAdminWrite(program.tenantId)
   return db.level.create({ data: { programId, name, order } })
 }
+
+export const addLevel = withSession(_addLevel)
 
 /**
  * Add a checklist item to one of a program's levels.
@@ -89,7 +94,7 @@ export async function addLevel(programId: string, name: string, order: number): 
  *   AuthorizationError: FORBIDDEN when the program belongs to another tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
  */
-export async function addChecklistItem(
+async function _addChecklistItem(
   programId: string,
   levelId: string,
   name: string,
@@ -105,6 +110,8 @@ export async function addChecklistItem(
   return db.checklistItem.create({ data: { programId, levelId, name, order } })
 }
 
+export const addChecklistItem = withSession(_addChecklistItem)
+
 /**
  * Create a class (kelas) under a program owned by the current admin's tenant.
  *
@@ -118,7 +125,7 @@ export async function addChecklistItem(
  *   AuthorizationError: FORBIDDEN when the program belongs to another tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
  */
-export async function createKelas(input: { programId: string; name: string }): Promise<Kelas> {
+async function _createKelas(input: { programId: string; name: string }): Promise<Kelas> {
   await requireTenant()
   const program = await db.program.findUniqueOrThrow({ where: { id: input.programId } })
   await assertAdminWrite(program.tenantId)
@@ -126,6 +133,8 @@ export async function createKelas(input: { programId: string; name: string }): P
     data: { tenantId: program.tenantId, programId: input.programId, name: input.name },
   })
 }
+
+export const createKelas = withSession(_createKelas)
 
 /**
  * Enroll a tenant's student in one of the tenant's classes.
@@ -143,7 +152,7 @@ export async function createKelas(input: { programId: string; name: string }): P
  *   AuthorizationError: FORBIDDEN when the class belongs to another tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
  */
-export async function enrollStudent(kelasId: string, studentId: string): Promise<Enrollment> {
+async function _enrollStudent(kelasId: string, studentId: string): Promise<Enrollment> {
   await requireTenant()
   const kelas = await db.kelas.findUniqueOrThrow({ where: { id: kelasId } })
   await assertAdminWrite(kelas.tenantId)
@@ -157,3 +166,5 @@ export async function enrollStudent(kelasId: string, studentId: string): Promise
   }
   return db.enrollment.create({ data: { kelasId, studentId } })
 }
+
+export const enrollStudent = withSession(_enrollStudent)

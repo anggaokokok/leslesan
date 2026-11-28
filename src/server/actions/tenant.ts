@@ -1,5 +1,6 @@
 'use server'
 
+import { withSession } from '@/lib/auth/boundary'
 import type { Tenant, TenantStatus } from '@prisma/client'
 import { assertTenantAccess, requireRole } from '@/lib/auth/session'
 import { db } from '@/lib/db'
@@ -13,10 +14,12 @@ import { db } from '@/lib/db'
  * Raises:
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for non-owner.
  */
-export async function listTenants(): Promise<Tenant[]> {
+async function _listTenants(): Promise<Tenant[]> {
   await requireRole('OWNER')
   return db.tenant.findMany()
 }
+
+export const listTenants = withSession(_listTenants)
 
 /**
  * Create a new tenant; Prisma applies the default TRIAL status.
@@ -30,10 +33,12 @@ export async function listTenants(): Promise<Tenant[]> {
  * Raises:
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for non-owner.
  */
-export async function createTenant(input: { name: string; slug: string }): Promise<Tenant> {
+async function _createTenant(input: { name: string; slug: string }): Promise<Tenant> {
   await requireRole('OWNER')
   return db.tenant.create({ data: input })
 }
+
+export const createTenant = withSession(_createTenant)
 
 /**
  * Change a tenant's subscription status.
@@ -49,11 +54,13 @@ export async function createTenant(input: { name: string; slug: string }): Promi
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for non-owner
  *     or a tenant mismatch.
  */
-export async function setTenantStatus(tenantId: string, status: TenantStatus): Promise<Tenant> {
+async function _setTenantStatus(tenantId: string, status: TenantStatus): Promise<Tenant> {
   const user = await requireRole('OWNER')
   assertTenantAccess(user, tenantId)
   return db.tenant.update({ where: { id: tenantId }, data: { status } })
 }
+
+export const setTenantStatus = withSession(_setTenantStatus)
 
 /**
  * Assign a subscription plan and expiry date to a tenant.
@@ -72,7 +79,7 @@ export async function setTenantStatus(tenantId: string, status: TenantStatus): P
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for non-owner
  *     or a tenant mismatch.
  */
-export async function assignPlan(
+async function _assignPlan(
   tenantId: string,
   planId: string,
   expiresAt: Date,
@@ -81,3 +88,5 @@ export async function assignPlan(
   assertTenantAccess(user, tenantId)
   return db.tenant.update({ where: { id: tenantId }, data: { planId, expiresAt } })
 }
+
+export const assignPlan = withSession(_assignPlan)

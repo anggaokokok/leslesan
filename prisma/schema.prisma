@@ -50,12 +50,14 @@ model Tenant {
 }
 
 model User {
-  id       String  @id @default(cuid())
-  email    String  @unique
-  role     Role
+  id           String  @id @default(cuid())
+  email        String  @unique
+  role         Role
+  // scrypt hash; null only until credentials are seeded/set for the account.
+  passwordHash String?
   // Nullable only for OWNER (platform super-admin); all tenant roles require a tenant.
-  tenantId String?
-  tenant   Tenant? @relation(fields: [tenantId], references: [id])
+  tenantId     String?
+  tenant       Tenant? @relation(fields: [tenantId], references: [id])
 
   @@map("users")
 }

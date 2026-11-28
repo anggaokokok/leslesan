@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
-    "db:reset": "prisma migrate reset --force"
+    "db:reset": "prisma migrate reset --force",
+    "seed:auth": "tsx scripts/seed-auth.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

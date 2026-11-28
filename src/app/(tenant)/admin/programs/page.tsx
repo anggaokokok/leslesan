@@ -1,3 +1,4 @@
+import { withSession } from '@/lib/auth/boundary'
 import { ProgramKind } from '@prisma/client'
 import { db } from '@/lib/db'
 import { requireTenant } from '@/lib/tenant/context'
@@ -8,8 +9,15 @@ import {
   createProgram,
   enrollStudent,
 } from '@/server/actions/program'
+import { logout } from '@/server/actions/auth'
 
-export default async function ProgramsPage() {
+/**
+ * Admin setup for programs, levels, checklists, classes, and enrollments.
+ *
+ * withSession establishes ALS so requireTenant and nested actions see the
+ * signed-cookie session. OWNER is rejected by requireTenant (no tenantId).
+ */
+export default withSession(async function ProgramsPage() {
   const { tenantId } = await requireTenant()
 
   async function createProgramAction(formData: FormData): Promise<void> {
@@ -55,6 +63,11 @@ export default async function ProgramsPage() {
     )
   }
 
+  async function logoutAction(): Promise<void> {
+    'use server'
+    await logout()
+  }
+
   const [programs, students] = await Promise.all([
     db.program.findMany({
       where: { tenantId },
@@ -65,7 +78,14 @@ export default async function ProgramsPage() {
 
   return (
     <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-2xl font-semibold">Admin — Setup Program dan Kelas</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Admin — Setup Program dan Kelas</h1>
+        <form action={logoutAction}>
+          <button type="submit" className="rounded border px-3 py-1 text-sm">
+            Keluar
+          </button>
+        </form>
+      </div>
 
       <form action={createProgramAction} className="mb-6 flex flex-wrap gap-2">
         <input
@@ -179,4 +199,4 @@ export default async function ProgramsPage() {
       ))}
     </main>
   )
-}
+})

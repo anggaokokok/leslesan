@@ -25,14 +25,17 @@ const READ_ONLY_STATUSES: readonly TenantStatus[] = ['EXPIRED', 'SUSPENDED']
  * Assert that a tenant may accept writes.
  *
  * Reads the tenant's current status from the database. TRIAL and ACTIVE
- * tenants are writable; EXPIRED and SUSPENDED tenants are read-only. Reads
- * are never restricted here — callers use this guard only before a write.
+ * tenants are writable; EXPIRED and SUSPENDED tenants are read-only. A
+ * missing tenant is also rejected — we never allow writes when the tenant
+ * cannot be proven writable. Reads are never restricted here — callers use
+ * this guard only before a write.
  *
  * Args:
  *   tenantId: Id of the tenant that owns the data being written.
  *
  * Raises:
- *   SubscriptionError: TENANT_READ_ONLY when the tenant is EXPIRED or SUSPENDED.
+ *   SubscriptionError: TENANT_READ_ONLY when the tenant is missing, EXPIRED,
+ *     or SUSPENDED.
  */
 export async function assertTenantWritable(tenantId: string): Promise<void> {
   const tenant = await db.tenant.findUnique({
@@ -40,7 +43,11 @@ export async function assertTenantWritable(tenantId: string): Promise<void> {
     select: { status: true },
   })
 
-  if (tenant !== null && READ_ONLY_STATUSES.includes(tenant.status)) {
+  if (tenant === null) {
+    throw new SubscriptionError('TENANT_READ_ONLY', `tenant ${tenantId} not found`)
+  }
+
+  if (READ_ONLY_STATUSES.includes(tenant.status)) {
     throw new SubscriptionError('TENANT_READ_ONLY', `tenant ${tenantId} is read-only`)
   }
 }

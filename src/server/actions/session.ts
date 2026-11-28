@@ -1,5 +1,6 @@
 'use server'
 
+import { withSession } from '@/lib/auth/boundary'
 import type { ClassSession, Student } from '@prisma/client'
 import { assertTenantAccess, AuthorizationError, requireRole } from '@/lib/auth/session'
 import { db } from '@/lib/db'
@@ -41,7 +42,7 @@ async function assertSessionWrite(tenantId: string): Promise<void> {
  *     another tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
  */
-export async function createSession(
+async function _createSession(
   kelasId: string,
   coachId: string,
   heldAt: Date,
@@ -51,6 +52,8 @@ export async function createSession(
   await assertSessionWrite(kelas.tenantId)
   return db.classSession.create({ data: { kelasId, coachId, heldAt } })
 }
+
+export const createSession = withSession(_createSession)
 
 /**
  * List the students enrolled in the class a session was held for.
@@ -69,7 +72,7 @@ export async function createSession(
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN when the
  *     session's kelas belongs to another tenant.
  */
-export async function getSessionRoster(sessionId: string): Promise<Student[]> {
+async function _getSessionRoster(sessionId: string): Promise<Student[]> {
   const { tenantId } = await requireTenant()
   const session = await db.classSession.findUniqueOrThrow({
     where: { id: sessionId },
@@ -86,3 +89,5 @@ export async function getSessionRoster(sessionId: string): Promise<Student[]> {
     .map((enrollment) => enrollment.student)
     .filter((student) => student.tenantId === tenantId)
 }
+
+export const getSessionRoster = withSession(_getSessionRoster)

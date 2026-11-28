@@ -1,8 +1,15 @@
+import { withSession } from '@/lib/auth/boundary'
 import { TenantStatus } from '@prisma/client'
 import { db } from '@/lib/db'
 import { createTenant, listTenants, setTenantStatus } from '@/server/actions/tenant'
 
-export default async function TenantsPage() {
+/**
+ * Owner console — list tenants and manage status/plan.
+ *
+ * Wrapped with withSession so requireRole/listTenants observe a real session.
+ * OWNER-only (enforced inside listTenants via requireRole('OWNER')).
+ */
+export default withSession(async function TenantsPage() {
   async function createTenantAction(formData: FormData): Promise<void> {
     'use server'
     await createTenant({
@@ -24,7 +31,18 @@ export default async function TenantsPage() {
 
   return (
     <main className="mx-auto max-w-6xl p-6">
-      <h1 className="mb-4 text-2xl font-semibold">Konsol Owner — Daftar Tenant</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Konsol Owner — Daftar Tenant</h1>
+        <form action={async () => {
+          'use server'
+          const { logout } = await import('@/server/actions/auth')
+          await logout()
+        }}>
+          <button type="submit" className="rounded border px-3 py-1 text-sm">
+            Keluar
+          </button>
+        </form>
+      </div>
 
       <form action={createTenantAction} className="mb-6 flex flex-wrap gap-2">
         <input
@@ -89,4 +107,4 @@ export default async function TenantsPage() {
       </table>
     </main>
   )
-}
+})

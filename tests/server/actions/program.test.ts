@@ -38,6 +38,14 @@ describe('setup program dan kelas oleh admin', () => {
     await db.program.deleteMany()
     await db.user.deleteMany()
     await db.tenant.deleteMany()
+
+    // assertTenantWritable requires a real tenant row (null tenant throws).
+    await db.tenant.createMany({
+      data: [
+        { id: 'tenant-a', name: 'Tenant A', slug: 'tenant-a', status: 'ACTIVE' },
+        { id: 'tenant-b', name: 'Tenant B', slug: 'tenant-b', status: 'ACTIVE' },
+      ],
+    })
   })
 
   afterAll(async () => {

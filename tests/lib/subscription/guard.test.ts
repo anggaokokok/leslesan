@@ -48,4 +48,8 @@ describe('assertTenantWritable', () => {
       code: 'TENANT_READ_ONLY',
     })
   })
+
+  it('menolak input saat tenant tidak ada (null tidak lolos)', async () => {
+    await expect(assertTenantWritable('tenant-missing')).rejects.toThrow('TENANT_READ_ONLY')
+  })
 })
