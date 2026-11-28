@@ -1,7 +1,8 @@
 /**
  * Seed one Tenant + one OWNER (no tenantId) + one ADMIN bound to that tenant.
  *
- * Password comes from SEED_PASSWORD env or the first CLI argument.
+ * Password comes from SEED_PASSWORD env or the first CLI argument (never hardcoded).
+ * Refuses to run when NODE_ENV=production (no test accounts in production).
  * ADMIN invariant: always has a tenantId. OWNER invariant: tenantId is null.
  *
  * Usage:
@@ -12,6 +13,12 @@ import { db } from '../src/lib/db'
 import { hashPassword } from '../src/lib/auth/password'
 
 async function main(): Promise<void> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'SEED_FORBIDDEN: refusing to seed test accounts when NODE_ENV=production',
+    )
+  }
+
   const password = process.argv[2] ?? process.env.SEED_PASSWORD
   if (password === undefined || password.length === 0) {
     throw new Error('Provide password via SEED_PASSWORD env or first CLI argument')

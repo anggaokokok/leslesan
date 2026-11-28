@@ -14,10 +14,12 @@ describe('navLinksForRole', () => {
     ])
   })
 
-  it('coach tidak melihat link owner atau parent', () => {
+  it('coach tidak melihat link owner, parent, atau policy', () => {
     const hrefs = navLinksForRole('COACH').map((link) => link.href)
     expect(hrefs).not.toContain('/tenants')
     expect(hrefs).not.toContain('/parent/progress')
+    // Policy write actions are ADMIN-only — the link would FORBIDDEN for COACH.
+    expect(hrefs).not.toContain('/admin/policy')
     expect(hrefs.length).toBeGreaterThan(0)
   })
 

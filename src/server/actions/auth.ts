@@ -3,6 +3,7 @@
 import { clearSessionCookie, createSessionToken, setSessionCookie } from '@/lib/auth/cookie'
 import { verifyPassword } from '@/lib/auth/password'
 import { db } from '@/lib/db'
+import { loginSchema } from '@/server/actions/schemas'
 import { redirect } from 'next/navigation'
 
 /** Login attempts allowed per email per sliding minute (in-memory, v1). */
@@ -51,17 +52,20 @@ function clearAttempts(email: string): void {
  *   password: Plaintext password.
  *
  * Returns:
- *   `{ error }` on invalid credentials or rate limit; never returns on success
- *   (redirect throws).
+ *   `{ error }` on invalid input, invalid credentials, or rate limit;
+ *   never returns on success (redirect throws).
  *
  * Raises:
  *   Error: On unexpected infrastructure failures.
  */
 export async function login(email: string, password: string): Promise<{ error?: string }> {
-  const normalized = email.trim().toLowerCase()
-  if (normalized.length === 0 || password.length === 0) {
+  const parsed = loginSchema.safeParse({ email, password })
+  if (!parsed.success) {
     return { error: 'Email dan password wajib diisi.' }
   }
+
+  const normalized = parsed.data.email.trim().toLowerCase()
+  const { password: rawPassword } = parsed.data
 
   if (isRateLimited(normalized)) {
     return { error: 'Terlalu banyak percobaan. Coba lagi dalam satu menit.' }
@@ -72,7 +76,7 @@ export async function login(email: string, password: string): Promise<{ error?: 
     return { error: 'Email atau password salah.' }
   }
 
-  const valid = await verifyPassword(password, user.passwordHash)
+  const valid = await verifyPassword(rawPassword, user.passwordHash)
   if (!valid) {
     return { error: 'Email atau password salah.' }
   }

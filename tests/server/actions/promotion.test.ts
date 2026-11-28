@@ -401,5 +401,28 @@ describe('promotion evaluate dan approve', () => {
         ),
       ).rejects.toThrow('NOT_ENROLLED')
     })
+
+    it('hard-gate: basis tidak eligible saat approve → PROMOTION_NOT_ELIGIBLE, tanpa tulis', async () => {
+      const { level1, level2, student } = await makeFixture('tenant-a', 's-not-eligible')
+      await publishPolicy('tenant-a', pointsPolicy, new Date(Date.now() - 1000))
+      // Points below the sum ≥ 60 threshold → approve-time evaluation fails.
+      await addPoints(student.id, 10)
+
+      await expect(
+        runWithSession(asCoachA, () =>
+          approvePromotion({
+            studentId: student.id,
+            fromLevelId: level1.id,
+            toLevelId: level2.id,
+            clientKey: 'approve-not-eligible',
+          }),
+        ),
+      ).rejects.toThrow('PROMOTION_NOT_ELIGIBLE')
+
+      // Transaction rolled back: no event, no decision, no level progress.
+      expect(await db.promotionDecision.count()).toBe(0)
+      expect(await db.assessmentEvent.count({ where: { kind: 'PROMOTION' } })).toBe(0)
+      expect(await db.levelProgress.count()).toBe(0)
+    })
   })
 })

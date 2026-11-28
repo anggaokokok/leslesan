@@ -228,7 +228,9 @@ async function evaluateAtApproveTime(
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for a
  *     non-COACH role, tenant mismatch, or owner without tenant context.
  *   SubscriptionError: TENANT_READ_ONLY for EXPIRED/SUSPENDED tenants.
- *   Error: LEVEL_PROGRAM_MISMATCH / LEVEL_NOT_NEXT / NOT_ENROLLED /
+ *   Error: PROMOTION_NOT_ELIGIBLE when the approve-time policy evaluation
+ *     fails (transaction rolls back — no event, decision, or progress);
+ *     LEVEL_PROGRAM_MISMATCH / LEVEL_NOT_NEXT / NOT_ENROLLED /
  *     INVALID_FROM_LEVEL for ladder violations; missing clientKey.
  */
 async function _approvePromotion(input: ApprovePromotionInput): Promise<PromotionDecision> {
@@ -282,6 +284,10 @@ async function _approvePromotion(input: ApprovePromotionInput): Promise<Promotio
     }
 
     const basis = await evaluateAtApproveTime(student.id, tenantId, currentLevelId)
+    // Hard gate: never persist a promotion the approve-time policy rejects.
+    if (!basis.eligible) {
+      throw new Error('PROMOTION_NOT_ELIGIBLE: approve-time policy evaluation failed')
+    }
     const policyVersion = await getActivePolicyVersion(tenantId)
 
     await tx.assessmentEvent.create({

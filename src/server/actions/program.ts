@@ -13,6 +13,7 @@ import { assertTenantAccess, requireRole } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { assertTenantWritable } from '@/lib/subscription/guard'
 import { requireTenant } from '@/lib/tenant/context'
+import { createProgramSchema, parseOrThrow } from '@/server/actions/schemas'
 
 /**
  * Assert the current session is a tenant-scoped admin allowed to write to
@@ -44,11 +45,13 @@ async function assertAdminWrite(tenantId: string): Promise<void> {
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for a
  *     non-admin role or an owner without tenant context.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
+ *   Error: VALIDATION_ERROR when name/kind fail the Zod schema.
  */
 async function _createProgram(input: { name: string; kind: ProgramKind }): Promise<Program> {
   const { tenantId } = await requireTenant()
   await assertAdminWrite(tenantId)
-  return db.program.create({ data: { tenantId, name: input.name, kind: input.kind } })
+  const payload = parseOrThrow(createProgramSchema, input)
+  return db.program.create({ data: { tenantId, name: payload.name, kind: payload.kind } })
 }
 
 export const createProgram = withSession(_createProgram)

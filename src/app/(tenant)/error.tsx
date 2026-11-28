@@ -1,0 +1,19 @@
+'use client'
+
+import { ErrorReset } from '@/components/ErrorReset'
+
+/**
+ * Tenant route-group error boundary (client).
+ *
+ * Same pattern as the root boundary: stable Indonesian message + reset,
+ * no raw error details.
+ *
+ * Args:
+ *   reset: Re-renders the failed segment.
+ *
+ * Returns:
+ *   The error panel.
+ */
+export default function TenantError({ reset }: { reset: () => void }) {
+  return <ErrorReset reset={reset} />
+}

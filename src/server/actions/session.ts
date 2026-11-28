@@ -6,6 +6,7 @@ import { assertTenantAccess, AuthorizationError, requireRole } from '@/lib/auth/
 import { db } from '@/lib/db'
 import { assertTenantWritable } from '@/lib/subscription/guard'
 import { requireTenant } from '@/lib/tenant/context'
+import { createSessionSchema, parseOrThrow } from '@/server/actions/schemas'
 
 /**
  * Assert the current session may write a class session for `tenantId`.
@@ -26,11 +27,33 @@ async function assertSessionWrite(tenantId: string): Promise<void> {
 }
 
 /**
+ * Assert `coachId` is a real COACH user scoped to `tenantId`.
+ *
+ * The session's coach must be an existing User with role COACH whose
+ * tenantId matches the kelas (and therefore the caller's tenant).
+ *
+ * Args:
+ *   coachId: Candidate coach User id from the action input.
+ *   tenantId: Tenant that owns the parent kelas.
+ *
+ * Raises:
+ *   AuthorizationError: FORBIDDEN when the user is missing, is not a
+ *     COACH, or belongs to another tenant.
+ */
+async function assertCoachInTenant(coachId: string, tenantId: string): Promise<void> {
+  const coach = await db.user.findUnique({ where: { id: coachId } })
+  if (coach === null || coach.role !== 'COACH' || coach.tenantId !== tenantId) {
+    throw new AuthorizationError('FORBIDDEN', 'coachId must be a COACH in this tenant')
+  }
+}
+
+/**
  * Record a training session held for one of the current tenant's classes.
  *
  * Args:
  *   kelasId: Id of the parent class the session belongs to.
- *   coachId: Id of the coach User running the session.
+ *   coachId: Id of the coach User running the session (must be role COACH
+ *     in the kelas's tenant).
  *   heldAt: Timestamp when the session was held.
  *
  * Returns:
@@ -38,9 +61,10 @@ async function assertSessionWrite(tenantId: string): Promise<void> {
  *
  * Raises:
  *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for a
- *     disallowed role, an owner without tenant context, or a kelas owned by
- *     another tenant.
+ *     disallowed role, an owner without tenant context, a kelas owned by
+ *     another tenant, or a coachId that is not a COACH of the same tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
+ *   Error: VALIDATION_ERROR when kelasId/coachId/heldAt fail the Zod schema.
  */
 async function _createSession(
   kelasId: string,
@@ -48,9 +72,13 @@ async function _createSession(
   heldAt: Date,
 ): Promise<ClassSession> {
   await requireTenant()
-  const kelas = await db.kelas.findUniqueOrThrow({ where: { id: kelasId } })
+  const payload = parseOrThrow(createSessionSchema, { kelasId, coachId, heldAt })
+  const kelas = await db.kelas.findUniqueOrThrow({ where: { id: payload.kelasId } })
   await assertSessionWrite(kelas.tenantId)
-  return db.classSession.create({ data: { kelasId, coachId, heldAt } })
+  await assertCoachInTenant(payload.coachId, kelas.tenantId)
+  return db.classSession.create({
+    data: { kelasId: payload.kelasId, coachId: payload.coachId, heldAt: payload.heldAt },
+  })
 }
 
 export const createSession = withSession(_createSession)

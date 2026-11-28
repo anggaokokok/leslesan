@@ -6,6 +6,7 @@ import { AuthorizationError, assertTenantAccess, requireRole } from '@/lib/auth/
 import { db } from '@/lib/db'
 import { assertTenantWritable } from '@/lib/subscription/guard'
 import { requireTenant } from '@/lib/tenant/context'
+import { createStudentSchema, parseOrThrow } from '@/server/actions/schemas'
 
 /**
  * Assert the current session is a tenant-scoped admin allowed to write to
@@ -39,6 +40,7 @@ async function assertAdminWrite(tenantId: string): Promise<void> {
  *     non-admin role, an owner without tenant context, or a parentId that
  *     belongs to another tenant.
  *   SubscriptionError: TENANT_READ_ONLY when the tenant is read-only.
+ *   Error: VALIDATION_ERROR when name/parentId fail the Zod schema.
  */
 async function _createStudent(input: {
   name: string
@@ -46,8 +48,9 @@ async function _createStudent(input: {
 }): Promise<Student> {
   const { tenantId } = await requireTenant()
   await assertAdminWrite(tenantId)
+  const payload = parseOrThrow(createStudentSchema, input)
 
-  const parentId = input.parentId ?? null
+  const parentId = payload.parentId ?? null
   if (parentId !== null) {
     const parent = await db.user.findUnique({ where: { id: parentId } })
     if (parent === null || parent.tenantId !== tenantId) {
@@ -55,7 +58,7 @@ async function _createStudent(input: {
     }
   }
 
-  return db.student.create({ data: { tenantId, name: input.name, parentId } })
+  return db.student.create({ data: { tenantId, name: payload.name, parentId } })
 }
 
 export const createStudent = withSession(_createStudent)

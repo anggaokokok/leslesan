@@ -9,11 +9,21 @@ export type NavLink = {
 /** Platform super-admin console. */
 const OWNER_LINKS: NavLink[] = [{ href: '/tenants', label: 'Daftar Tenant' }]
 
-/** Tenant admin setup surfaces. */
+/** Tenant admin setup surfaces (write requires ADMIN). */
 const ADMIN_LINKS: NavLink[] = [
   { href: '/admin/programs', label: 'Program & Kelas' },
   { href: '/admin/students', label: 'Murid' },
   { href: '/admin/policy', label: 'Policy' },
+]
+
+/**
+ * Coach surfaces. Policy is excluded: the policy page's actions require
+ * ADMIN (assertAdminRead/Write), so the link would dead-end in FORBIDDEN.
+ * COACH may still view programs/students (requireTenant only).
+ */
+const COACH_LINKS: NavLink[] = [
+  { href: '/admin/programs', label: 'Program & Kelas' },
+  { href: '/admin/students', label: 'Murid' },
 ]
 
 /** Parent read-only progress view. */
@@ -22,10 +32,10 @@ const PARENT_LINKS: NavLink[] = [{ href: '/parent/progress', label: 'Progres Ana
 /**
  * Resolve the top-bar links for a role.
  *
- * COACH sees the tenant admin surfaces because those pages only call
- * requireTenant (view is allowed; write actions still require ADMIN).
- * OWNER and PARENT routes are FORBIDDEN for COACH and are never returned.
- * Anonymous (null) gets no links.
+ * ADMIN sees every tenant admin surface. COACH sees only the non-FORBIDDEN
+ * tenant views (no Policy — writes there are ADMIN-only). OWNER and PARENT
+ * routes are FORBIDDEN for COACH and are never returned. Anonymous (null)
+ * gets no links.
  *
  * Args:
  *   role: Session role, or null when anonymous.
@@ -40,7 +50,7 @@ export function navLinksForRole(role: Role | null): NavLink[] {
     case 'ADMIN':
       return ADMIN_LINKS
     case 'COACH':
-      return ADMIN_LINKS
+      return COACH_LINKS
     case 'PARENT':
       return PARENT_LINKS
     default:
