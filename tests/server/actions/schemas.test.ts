@@ -5,9 +5,11 @@ import {
   createSessionSchema,
   createStudentSchema,
   createTenantSchema,
+  deleteStudentSchema,
   loginSchema,
   parseOrThrow,
   setTenantStatusSchema,
+  updateStudentSchema,
 } from '@/server/actions/schemas'
 
 describe('schema validasi write actions', () => {
@@ -34,6 +36,35 @@ describe('schema validasi write actions', () => {
       expect(
         createStudentSchema.safeParse({ name: 'Ayu', parentId: null }).success,
       ).toBe(true)
+    })
+  })
+
+  describe('updateStudentSchema', () => {
+    it('menerima id, name, dan parentId opsional', () => {
+      expect(
+        updateStudentSchema.safeParse({ id: 's1', name: 'Ayu' }).success,
+      ).toBe(true)
+      expect(
+        updateStudentSchema.safeParse({ id: 's1', name: 'Ayu', parentId: null })
+          .success,
+      ).toBe(true)
+      expect(
+        updateStudentSchema.safeParse({ id: 's1', name: 'Ayu', parentId: 'p1' })
+          .success,
+      ).toBe(true)
+    })
+
+    it('menolak id atau name kosong', () => {
+      expect(updateStudentSchema.safeParse({ id: '', name: 'Ayu' }).success).toBe(false)
+      expect(updateStudentSchema.safeParse({ id: 's1', name: '  ' }).success).toBe(false)
+    })
+  })
+
+  describe('deleteStudentSchema', () => {
+    it('hanya menerima id terisi', () => {
+      expect(deleteStudentSchema.safeParse({ id: 's1' }).success).toBe(true)
+      expect(deleteStudentSchema.safeParse({ id: '' }).success).toBe(false)
+      expect(deleteStudentSchema.safeParse({}).success).toBe(false)
     })
   })
 

@@ -1,7 +1,7 @@
 import { withSession } from '@/lib/auth/boundary'
 import { db } from '@/lib/db'
 import { requireTenant } from '@/lib/tenant/context'
-import { createStudent } from '@/server/actions/student'
+import { createStudent, deleteStudent, updateStudent } from '@/server/actions/student'
 import { logout } from '@/server/actions/auth'
 import { revalidatePath } from 'next/cache'
 
@@ -9,9 +9,9 @@ import { revalidatePath } from 'next/cache'
 export const dynamic = 'force-dynamic'
 
 /**
- * Admin student roster: create students and list them for the tenant.
+ * Admin student roster: create, edit, delete, and list students for the tenant.
  *
- * withSession establishes ALS so requireTenant and createStudent observe the
+ * withSession establishes ALS so requireTenant and the actions observe the
  * signed-cookie session. OWNER is rejected by requireTenant (no tenantId).
  * parentId is optional — empty select means no guardian link yet.
  */
@@ -26,6 +26,23 @@ export default withSession(async function StudentsPage() {
       parentId: parentId.length > 0 ? parentId : null,
     })
     // Without this Next skips the post-action flight re-render (pathWasRevalidated=false).
+    revalidatePath('/admin/students')
+  }
+
+  async function updateStudentAction(formData: FormData): Promise<void> {
+    'use server'
+    const parentId = String(formData.get('parentId') ?? '').trim()
+    await updateStudent({
+      id: String(formData.get('id') ?? ''),
+      name: String(formData.get('name') ?? ''),
+      parentId: parentId.length > 0 ? parentId : null,
+    })
+    revalidatePath('/admin/students')
+  }
+
+  async function deleteStudentAction(formData: FormData): Promise<void> {
+    'use server'
+    await deleteStudent({ id: String(formData.get('id') ?? '') })
     revalidatePath('/admin/students')
   }
 
@@ -83,15 +100,59 @@ export default withSession(async function StudentsPage() {
             <tr className="border-b">
               <th className="py-2 pr-2">Nama</th>
               <th className="py-2 pr-2">Wali (parentId)</th>
-              <th className="py-2">ID</th>
+              <th className="py-2 pr-2">ID</th>
+              <th className="py-2">Aksi</th>
             </tr>
           </thead>
           <tbody>
             {students.map((student) => (
-              <tr key={student.id} className="border-b">
+              <tr key={student.id} className="border-b align-top">
                 <td className="py-2 pr-2 font-semibold">{student.name}</td>
                 <td className="py-2 pr-2">{student.parentId ?? '—'}</td>
-                <td className="py-2 text-gray-500">{student.id}</td>
+                <td className="py-2 pr-2 text-gray-500">{student.id}</td>
+                <td className="py-2">
+                  <div className="flex flex-col gap-2">
+                    <form action={updateStudentAction} className="flex flex-wrap gap-1">
+                      <input type="hidden" name="id" value={student.id} />
+                      <input
+                        name="name"
+                        defaultValue={student.name}
+                        required
+                        aria-label={`Nama murid ${student.name}`}
+                        className="w-36 rounded border px-2 py-1"
+                      />
+                      <select
+                        name="parentId"
+                        defaultValue={student.parentId ?? ''}
+                        aria-label={`Wali murid ${student.name}`}
+                        className="rounded border px-2 py-1"
+                      >
+                        <option value="">Tanpa wali</option>
+                        {parents.map((parent) => (
+                          <option key={parent.id} value={parent.id}>
+                            {parent.email}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="submit"
+                        className="rounded bg-amber-600 px-2 py-1 text-white"
+                      >
+                        Simpan
+                      </button>
+                    </form>
+                    <form action={deleteStudentAction}>
+                      <input type="hidden" name="id" value={student.id} />
+                      <button
+                        type="submit"
+                        aria-label={`Hapus murid ${student.name}`}
+                        className="rounded border border-red-300 px-2 py-1 text-red-700"
+                      >
+                        Hapus
+                      </button>
+                    </form>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>

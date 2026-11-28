@@ -25,6 +25,18 @@ export const createStudentSchema = z.object({
 })
 export type CreateStudentInput = z.infer<typeof createStudentSchema>
 
+/** updateStudent — form fields: id, name, parentId (optional; null clears). */
+export const updateStudentSchema = z.object({
+  id,
+  name,
+  parentId: id.nullish(),
+})
+export type UpdateStudentInput = z.infer<typeof updateStudentSchema>
+
+/** deleteStudent — form field: id only. */
+export const deleteStudentSchema = z.object({ id })
+export type DeleteStudentInput = z.infer<typeof deleteStudentSchema>
+
 /** createProgram — form fields: name, kind (SPORT | MUSIC). */
 export const createProgramSchema = z.object({
   name,
