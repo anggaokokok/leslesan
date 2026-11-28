@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { AssessmentEvent, AssessmentKind } from '@prisma/client'
+import type { AssessmentEvent, AssessmentKind, Prisma } from '@prisma/client'
 import { describe, expect, it } from 'vitest'
 import { evaluatePolicy, type EvaluationInput } from '@/lib/policy/evaluator'
 import type { PolicyDocument } from '@/lib/policy/schema'
@@ -9,7 +9,7 @@ let seq = 0
 /** Build a plain AssessmentEvent fixture without touching the database. */
 function ev(
   kind: AssessmentKind,
-  payload: Record<string, unknown>,
+  payload: Prisma.JsonValue,
   opts: { createdAt?: Date; policyVersion?: number; supersedesId?: string } = {},
 ): AssessmentEvent {
   seq += 1
