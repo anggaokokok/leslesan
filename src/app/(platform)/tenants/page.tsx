@@ -1,7 +1,7 @@
 import { withSession } from '@/lib/auth/boundary'
 import { TenantStatus } from '@prisma/client'
 import { db } from '@/lib/db'
-import { createTenant, listTenants, setTenantStatus } from '@/server/actions/tenant'
+import { assignPlan, createTenant, listTenants, setTenantStatus } from '@/server/actions/tenant'
 
 // Auth-guarded page: never prerender at build time (no session cookie there).
 export const dynamic = 'force-dynamic'
@@ -26,6 +26,15 @@ export default withSession(async function TenantsPage() {
     await setTenantStatus(
       String(formData.get('tenantId') ?? ''),
       String(formData.get('status') ?? '') as TenantStatus,
+    )
+  }
+
+  async function assignPlanAction(formData: FormData): Promise<void> {
+    'use server'
+    await assignPlan(
+      String(formData.get('tenantId') ?? ''),
+      String(formData.get('planId') ?? ''),
+      new Date(String(formData.get('expiresAt') ?? '')),
     )
   }
 
@@ -101,6 +110,42 @@ export default withSession(async function TenantsPage() {
                       ))}
                     </select>
                     <button type="submit">Ubah status</button>
+                  </form>
+                  <form action={assignPlanAction} className="mt-2 flex flex-wrap gap-1">
+                    <span className="w-full text-xs font-medium text-gray-600">
+                      Tetapkan paket
+                    </span>
+                    <input type="hidden" name="tenantId" value={tenant.id} />
+                    <select
+                      name="planId"
+                      defaultValue={tenant.planId ?? ''}
+                      required
+                      className="rounded border px-1 py-0.5 text-sm"
+                    >
+                      <option value="" disabled>
+                        Pilih paket
+                      </option>
+                      {plans.map((planOption) => (
+                        <option key={planOption.id} value={planOption.id}>
+                          {planOption.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      name="expiresAt"
+                      required
+                      defaultValue={
+                        tenant.expiresAt ? tenant.expiresAt.toISOString().slice(0, 10) : ''
+                      }
+                      className="rounded border px-1 py-0.5 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded bg-blue-600 px-2 py-0.5 text-sm text-white"
+                    >
+                      Simpan paket
+                    </button>
                   </form>
                 </td>
               </tr>
