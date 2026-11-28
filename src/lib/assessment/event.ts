@@ -2,6 +2,7 @@ import type { AssessmentEvent } from '@prisma/client'
 import { withSession } from '@/lib/auth/boundary'
 import { AuthorizationError, getSession } from '@/lib/auth/session'
 import { db } from '@/lib/db'
+import { getActivePolicyVersion } from '@/lib/policy/publish'
 import { assertTenantWritable } from '@/lib/subscription/guard'
 
 /** One checklist score row inside SCORE/CORRECTION payloads. */
@@ -28,9 +29,6 @@ export type RecordCorrectionInput = {
   /** Optional client-generated key to make double-submit idempotent. */
   clientKey?: string
 }
-
-/** Policy engine is Task 9; v1 always stamps version 1. */
-const POLICY_VERSION_V1 = 1
 
 /**
  * Resolve the tenant that owns a class session, enforcing the caller's access.
@@ -145,6 +143,10 @@ async function _recordScore(input: RecordScoreInput): Promise<AssessmentEvent> {
     return existing
   }
 
+  // Stamp the tenant's currently effective policy version (fallback 1
+  // before any publish). CORRECTION below deliberately does NOT do this.
+  const policyVersion = await getActivePolicyVersion(tenantId)
+
   return db.assessmentEvent.create({
     data: {
       kind: 'SCORE',
@@ -152,7 +154,7 @@ async function _recordScore(input: RecordScoreInput): Promise<AssessmentEvent> {
       studentId: input.studentId,
       actorId: user.id,
       payload: { items: input.items },
-      policyVersion: POLICY_VERSION_V1,
+      policyVersion,
       note: input.note ?? null,
       clientKey: input.clientKey ?? null,
     },

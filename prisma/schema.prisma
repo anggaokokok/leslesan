@@ -1,6 +1,6 @@
 // Multi-tenant SaaS foundation: tenant, subscription plan, and user roles.
 // Domain models for programs, classes, levels, and checklists live here too.
-// Assessment, policy, and promotion models are added by later tasks.
+// Assessment and policy models live here; promotion models are added later.
 
 generator client {
   provider = "prisma-client-js"
@@ -45,6 +45,7 @@ model Tenant {
   expiresAt DateTime?
   createdAt DateTime     @default(now())
   users     User[]
+  policies  Policy[]
 
   @@map("tenants")
 }
@@ -180,4 +181,19 @@ model AssessmentEvent {
   createdAt     DateTime       @default(now())
 
   @@map("assessment_events")
+}
+
+// Append-only policy history: publish bumps version, nothing is mutated.
+// document is a validated PolicyDocument JSON (see src/lib/policy/schema.ts).
+model Policy {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  version       Int
+  document      Json
+  effectiveFrom DateTime
+  publishedAt   DateTime @default(now())
+
+  @@unique([tenantId, version])
+  @@map("policies")
 }
