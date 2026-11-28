@@ -1,4 +1,4 @@
-import type { AssessmentEvent, Level, Program, Student } from '@prisma/client'
+import type { Level, Program, Student } from '@prisma/client'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { runWithSession, type SessionUser } from '@/lib/auth/session'
 import { db } from '@/lib/db'
@@ -7,7 +7,6 @@ import type { PolicyDocument } from '@/lib/policy/schema'
 import { approvePromotion, evaluatePromotion } from '@/server/actions/promotion'
 
 const asCoachA: SessionUser = { id: 'coach-1', role: 'COACH', tenantId: 'tenant-a' }
-const asCoachB: SessionUser = { id: 'coach-b', role: 'COACH', tenantId: 'tenant-b' }
 const asAdminA: SessionUser = { id: 'admin-1', role: 'ADMIN', tenantId: 'tenant-a' }
 const asParentA: SessionUser = { id: 'parent-1', role: 'PARENT', tenantId: 'tenant-a' }
 const asOwner: SessionUser = { id: 'owner-1', role: 'OWNER', tenantId: null }

@@ -1,4 +1,3 @@
-import type { AssessmentEvent, Student } from '@prisma/client'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { runWithSession, type SessionUser } from '@/lib/auth/session'
 import { db } from '@/lib/db'

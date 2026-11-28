@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '@/lib/db'
-import { assertTenantWritable, SubscriptionError } from '@/lib/subscription/guard'
+import { assertTenantWritable } from '@/lib/subscription/guard'
 
 describe('assertTenantWritable', () => {
   beforeEach(async () => {
