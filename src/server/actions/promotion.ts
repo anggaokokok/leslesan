@@ -3,7 +3,6 @@
 import type {
   AssessmentEvent,
   Level,
-  LevelProgress,
   Prisma,
   PromotionDecision,
   Student,

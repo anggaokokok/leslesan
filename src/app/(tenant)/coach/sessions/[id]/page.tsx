@@ -3,15 +3,29 @@ import { getDefaultScores, recordScore, type ScoreItem } from '@/lib/assessment/
 import { db } from '@/lib/db'
 import { requireTenant } from '@/lib/tenant/context'
 import { getSessionDetail, getSessionRoster } from '@/server/actions/session'
+import { approvePromotion, evaluatePromotion } from '@/server/actions/promotion'
 import { logout } from '@/server/actions/auth'
 import { randomUUID } from 'node:crypto'
+
+/** Promotion candidate precomputed for the coach approve section. */
+type PromotionCandidate = {
+  studentId: string
+  studentName: string
+  fromLevelId: string
+  toLevelId: string
+  fromLevelName: string
+  toLevelName: string
+  eligible: boolean
+}
 
 /**
  * Coach scoring screen for one class session.
  *
  * Roster comes from Enrollment (Task 7). Defaults fold SCORE + CORRECTION.
  * OWNER is rejected by requireTenant. recordScore stamps actorId from the
- * session cookie inside the action boundary.
+ * session cookie inside the action boundary. A promotion section lists
+ * roster students whose next level is eligible (evaluatePromotion) with an
+ * Approve button that calls approvePromotion.
  */
 export default withSession(async function CoachSessionPage({
   params,
@@ -45,6 +59,17 @@ export default withSession(async function CoachSessionPage({
     })
   }
 
+  async function approveAction(formData: FormData): Promise<void> {
+    'use server'
+    const studentId = String(formData.get('studentId') ?? '')
+    const fromLevelId = String(formData.get('fromLevelId') ?? '')
+    const toLevelId = String(formData.get('toLevelId') ?? '')
+    const clientKey = String(formData.get('clientKey') ?? '')
+    if (studentId && fromLevelId && toLevelId && clientKey) {
+      await approvePromotion({ studentId, fromLevelId, toLevelId, clientKey })
+    }
+  }
+
   async function logoutAction(): Promise<void> {
     'use server'
     await logout()
@@ -61,10 +86,45 @@ export default withSession(async function CoachSessionPage({
 
   // Preload defaults per student so the coach only changes what differs.
   const defaultsByStudent = new Map<string, Record<string, number>>()
+  // Promotion candidates: next level of the program's ladder + eligibility.
+  const promotionCandidates: PromotionCandidate[] = []
+
   await Promise.all(
     roster.map(async (student) => {
       const defaults = await getDefaultScores(student.id, itemIds)
       defaultsByStudent.set(student.id, defaults)
+
+      const progress = await db.levelProgress.findUnique({
+        where: { studentId: student.id },
+      })
+      const levels = await db.level.findMany({
+        where: { programId: detail.program.id },
+        orderBy: { order: 'asc' },
+      })
+      const currentLevel =
+        (progress !== null ? levels.find((l) => l.id === progress.currentLevelId) : undefined) ??
+        levels[0]
+      if (currentLevel === undefined) {
+        return
+      }
+      const nextLevel = levels.find((l) => l.order === currentLevel.order + 1)
+      if (nextLevel === undefined) {
+        return
+      }
+
+      const evaluation = await evaluatePromotion({
+        studentId: student.id,
+        toLevelId: nextLevel.id,
+      })
+      promotionCandidates.push({
+        studentId: student.id,
+        studentName: student.name,
+        fromLevelId: currentLevel.id,
+        toLevelId: nextLevel.id,
+        fromLevelName: currentLevel.name,
+        toLevelName: nextLevel.name,
+        eligible: evaluation.eligible,
+      })
     }),
   )
 
@@ -84,6 +144,53 @@ export default withSession(async function CoachSessionPage({
           </button>
         </form>
       </div>
+
+      {promotionCandidates.length > 0 && (
+        <section className="mb-6 rounded border bg-white p-4 shadow-sm">
+          <h2 className="mb-2 text-lg font-semibold">Kenaikan level</h2>
+          <p className="mb-3 text-sm text-gray-600">
+            Murid dengan bukti terpenuhi — keputusan akhir di tangan pelatih.
+          </p>
+          <ul className="flex flex-col gap-3">
+            {promotionCandidates.map((c) => (
+              <li
+                key={c.studentId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border p-3"
+              >
+                <div className="text-sm">
+                  <span className="font-semibold">{c.studentName}</span>{' '}
+                  <span className="text-gray-600">
+                    {c.fromLevelName} → {c.toLevelName}
+                  </span>
+                  {!c.eligible && (
+                    <span className="ml-2 rounded bg-yellow-100 px-2 py-0.5 text-xs text-yellow-800">
+                      Bukti belum cukup
+                    </span>
+                  )}
+                </div>
+                {c.eligible && (
+                  <form action={approveAction}>
+                    <input type="hidden" name="studentId" value={c.studentId} />
+                    <input type="hidden" name="fromLevelId" value={c.fromLevelId} />
+                    <input type="hidden" name="toLevelId" value={c.toLevelId} />
+                    <input
+                      type="hidden"
+                      name="clientKey"
+                      value={`promote-${sessionId}-${c.studentId}-${randomUUID()}`}
+                    />
+                    <button
+                      type="submit"
+                      className="rounded bg-green-600 px-3 py-1 text-sm text-white"
+                    >
+                      Setujui promosi
+                    </button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {roster.length === 0 && (
         <p className="rounded border border-yellow-300 bg-yellow-50 p-4 text-sm">
