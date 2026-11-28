@@ -20,6 +20,11 @@ npm-debug.log*
 
 # playwright local artifacts
 .playwright-cli/
+/test-results/
+/playwright-report/
+/output/playwright/
+/blob-report/
+/playwright/.cache/
 
 # typescript
 *.tsbuildinfo
