@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 /** Paths reachable without a session cookie. */
-const PUBLIC_PATHS = ['/login']
+const PUBLIC_PATHS = ['/login', '/api']
 
 /**
  * UX-only cookie presence check.
@@ -9,7 +9,8 @@ const PUBLIC_PATHS = ['/login']
  * Source of truth for authentication is `withSession` in RSC / server actions
  * (HMAC + expiry + user load). This middleware never verifies the signature —
  * it only redirects anonymous traffic to /login so users are not dropped into
- * UNAUTHORIZED dead-ends.
+ * UNAUTHORIZED dead-ends. `/api/*` stays public so probes like /api/health
+ * work without a session cookie.
  */
 export function middleware(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl
