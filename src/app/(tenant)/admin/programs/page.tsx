@@ -9,6 +9,7 @@ import {
   createProgram,
   enrollStudent,
 } from '@/server/actions/program'
+import { listStudents } from '@/server/actions/student'
 import { logout } from '@/server/actions/auth'
 
 // Auth-guarded page: never prerender at build time (no session cookie there).
@@ -76,7 +77,7 @@ export default withSession(async function ProgramsPage() {
       where: { tenantId },
       include: { levels: { orderBy: { order: 'asc' } }, kelas: true },
     }),
-    db.student.findMany({ where: { tenantId } }),
+    listStudents(),
   ])
 
   return (
@@ -184,14 +185,24 @@ export default withSession(async function ProgramsPage() {
                 <span>{kelas.name}</span>
                 <form action={enrollStudentAction} className="ml-4 flex flex-wrap gap-2">
                   <input type="hidden" name="kelasId" value={kelas.id} />
-                  <select name="studentId" className="rounded border px-2 py-1">
-                    {students.map((student) => (
-                      <option key={student.id} value={student.id}>
-                        {student.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="submit" className="rounded bg-green-600 px-3 py-1 text-white">
+                  {students.length === 0 ? (
+                    <span className="text-sm text-gray-600">
+                      Belum ada murid — buat di Murid
+                    </span>
+                  ) : (
+                    <select name="studentId" className="rounded border px-2 py-1">
+                      {students.map((student) => (
+                        <option key={student.id} value={student.id}>
+                          {student.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={students.length === 0}
+                    className="rounded bg-green-600 px-3 py-1 text-white disabled:opacity-50"
+                  >
                     Daftarkan murid
                   </button>
                 </form>
