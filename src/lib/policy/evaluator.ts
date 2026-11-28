@@ -50,6 +50,8 @@ type WindowMetrics = {
   points: number
   checklistAverage: number
   bestExam: number
+  /** Number of EXAM events in the window (0 distinguishes "no exam yet"). */
+  examCount: number
 }
 
 type ScorePayload = { items?: { checklistItemId: string; value: number }[] }
@@ -85,7 +87,7 @@ function sortChronologically(events: AssessmentEvent[]): AssessmentEvent[] {
  *
  * Returns:
  *   Metrics for points, checklist average (0 when empty), best exam (0
- *   when empty).
+ *   when empty), and the exam count in the window.
  */
 export function foldAssessmentWindow(events: AssessmentEvent[]): WindowMetrics {
   const sorted = sortChronologically(events)
@@ -98,6 +100,7 @@ export function foldAssessmentWindow(events: AssessmentEvent[]): WindowMetrics {
 
   let points = 0
   let bestExam = 0
+  let examCount = 0
   const checklist = new Map<string, number>()
 
   for (const event of sorted.slice(start)) {
@@ -107,6 +110,7 @@ export function foldAssessmentWindow(events: AssessmentEvent[]): WindowMetrics {
     } else if (event.kind === 'EXAM') {
       const payload = event.payload as ExamPayload
       bestExam = Math.max(bestExam, payload.score ?? 0)
+      examCount += 1
     } else if (event.kind === 'SCORE' || event.kind === 'CORRECTION') {
       const payload = event.payload as ScorePayload
       for (const item of payload.items ?? []) {
@@ -121,7 +125,7 @@ export function foldAssessmentWindow(events: AssessmentEvent[]): WindowMetrics {
   }
   const checklistAverage = checklist.size > 0 ? sum / checklist.size : 0
 
-  return { points, checklistAverage, bestExam }
+  return { points, checklistAverage, bestExam, examCount }
 }
 
 /**
