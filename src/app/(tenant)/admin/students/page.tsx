@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { requireTenant } from '@/lib/tenant/context'
 import { createStudent } from '@/server/actions/student'
 import { logout } from '@/server/actions/auth'
+import { revalidatePath } from 'next/cache'
 
 // Auth-guarded page: never prerender at build time (no session cookie there).
 export const dynamic = 'force-dynamic'
@@ -24,6 +25,8 @@ export default withSession(async function StudentsPage() {
       name: String(formData.get('name') ?? ''),
       parentId: parentId.length > 0 ? parentId : null,
     })
+    // Without this Next skips the post-action flight re-render (pathWasRevalidated=false).
+    revalidatePath('/admin/students')
   }
 
   async function logoutAction(): Promise<void> {

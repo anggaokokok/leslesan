@@ -2,6 +2,7 @@ import { withSession } from '@/lib/auth/boundary'
 import { TenantStatus } from '@prisma/client'
 import { db } from '@/lib/db'
 import { assignPlan, createTenant, listTenants, setTenantStatus } from '@/server/actions/tenant'
+import { revalidatePath } from 'next/cache'
 
 // Auth-guarded page: never prerender at build time (no session cookie there).
 export const dynamic = 'force-dynamic'
@@ -19,6 +20,7 @@ export default withSession(async function TenantsPage() {
       name: String(formData.get('name') ?? ''),
       slug: String(formData.get('slug') ?? ''),
     })
+    revalidatePath('/tenants')
   }
 
   async function changeStatusAction(formData: FormData): Promise<void> {
@@ -27,6 +29,7 @@ export default withSession(async function TenantsPage() {
       String(formData.get('tenantId') ?? ''),
       String(formData.get('status') ?? '') as TenantStatus,
     )
+    revalidatePath('/tenants')
   }
 
   async function assignPlanAction(formData: FormData): Promise<void> {
@@ -36,6 +39,7 @@ export default withSession(async function TenantsPage() {
       String(formData.get('planId') ?? ''),
       new Date(String(formData.get('expiresAt') ?? '')),
     )
+    revalidatePath('/tenants')
   }
 
   const [tenants, plans] = await Promise.all([listTenants(), db.plan.findMany()])

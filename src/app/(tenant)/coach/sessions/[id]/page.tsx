@@ -5,6 +5,7 @@ import { requireTenant } from '@/lib/tenant/context'
 import { getSessionDetail, getSessionRoster } from '@/server/actions/session'
 import { approvePromotion, evaluatePromotion } from '@/server/actions/promotion'
 import { logout } from '@/server/actions/auth'
+import { revalidatePath } from 'next/cache'
 import { randomUUID } from 'node:crypto'
 
 /** Promotion candidate precomputed for the coach approve section. */
@@ -57,6 +58,8 @@ export default withSession(async function CoachSessionPage({
       note: noteRaw.length > 0 ? noteRaw : undefined,
       clientKey: clientKey.length > 0 ? clientKey : undefined,
     })
+    // Re-render so defaults (getDefaultScores) reflect the just-saved SCORE.
+    revalidatePath(`/coach/sessions/${sessionId}`)
   }
 
   async function approveAction(formData: FormData): Promise<void> {
@@ -67,6 +70,7 @@ export default withSession(async function CoachSessionPage({
     const clientKey = String(formData.get('clientKey') ?? '')
     if (studentId && fromLevelId && toLevelId && clientKey) {
       await approvePromotion({ studentId, fromLevelId, toLevelId, clientKey })
+      revalidatePath(`/coach/sessions/${sessionId}`)
     }
   }
 

@@ -11,6 +11,7 @@ import {
 } from '@/server/actions/program'
 import { listStudents } from '@/server/actions/student'
 import { logout } from '@/server/actions/auth'
+import { revalidatePath } from 'next/cache'
 
 // Auth-guarded page: never prerender at build time (no session cookie there).
 export const dynamic = 'force-dynamic'
@@ -30,6 +31,7 @@ export default withSession(async function ProgramsPage() {
       name: String(formData.get('name') ?? ''),
       kind: String(formData.get('kind') ?? '') as ProgramKind,
     })
+    revalidatePath('/admin/programs')
   }
 
   async function addLevelAction(formData: FormData): Promise<void> {
@@ -39,6 +41,7 @@ export default withSession(async function ProgramsPage() {
       String(formData.get('name') ?? ''),
       Number(formData.get('order') ?? 0),
     )
+    revalidatePath('/admin/programs')
   }
 
   async function addChecklistItemAction(formData: FormData): Promise<void> {
@@ -49,6 +52,7 @@ export default withSession(async function ProgramsPage() {
       String(formData.get('name') ?? ''),
       Number(formData.get('order') ?? 0),
     )
+    revalidatePath('/admin/programs')
   }
 
   async function createKelasAction(formData: FormData): Promise<void> {
@@ -57,6 +61,7 @@ export default withSession(async function ProgramsPage() {
       programId: String(formData.get('programId') ?? ''),
       name: String(formData.get('name') ?? ''),
     })
+    revalidatePath('/admin/programs')
   }
 
   async function enrollStudentAction(formData: FormData): Promise<void> {
@@ -65,6 +70,7 @@ export default withSession(async function ProgramsPage() {
       String(formData.get('kelasId') ?? ''),
       String(formData.get('studentId') ?? ''),
     )
+    revalidatePath('/admin/programs')
   }
 
   async function logoutAction(): Promise<void> {
