@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-/** Paths reachable without a session cookie. */
-const PUBLIC_PATHS = ['/login', '/api']
+/**
+ * Paths reachable without a session cookie.
+ *
+ * `/` is exact-match only (see isPublic below) so the marketing landing
+ * stays public without opening every root-level route. `/login` and `/api`
+ * keep their existing prefix behaviour.
+ */
+const PUBLIC_PATHS = ['/', '/login', '/api']
 
 /**
  * UX-only cookie presence check.
