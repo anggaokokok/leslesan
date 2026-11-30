@@ -6,16 +6,33 @@ test.beforeAll(async () => {
   await ensureBaseAuth()
 })
 
-test.describe('smoke: auth gate, login, nav, logout', () => {
-  test('anonymous /admin/programs redirect ke /login', async ({ page }) => {
-    await page.goto('/admin/programs')
+test.describe('smoke: landing publik, auth gate, login, nav, logout', () => {
+  test('anonymous / menampilkan landing page (hero + harga), bukan redirect', async ({
+    page,
+  }) => {
+    const response = await page.goto('/')
+    expect(response?.status()).toBe(200)
+
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Kelola kursus olahraga & musik dalam satu platform',
+    )
+    await expect(page.getByText('Paling Populer')).toBeVisible()
+    await expect(page.getByText(/Belum terhubung sistem tagihan|belum terhubung sistem tagihan/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Masuk', exact: true }).first()).toBeVisible()
+  })
+
+  test('login tetap publik tanpa cookie', async ({ page }) => {
+    const response = await page.goto('/login')
+    expect(response?.status()).toBe(200)
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('heading', { name: /Masuk — Les Lesan/ })).toBeVisible()
   })
 
-  test('anonymous / redirect ke /login', async ({ page }) => {
-    await page.goto('/')
+  test('anonymous /admin/programs redirect ke /login', async ({ page }) => {
+    await page.goto('/admin/programs')
     await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByRole('heading', { name: /Masuk — Les Lesan/ })).toBeVisible()
   })
 
   test('login admin mendarat di /admin/programs (bukan /login)', async ({ page }) => {
