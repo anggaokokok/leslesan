@@ -73,6 +73,8 @@ async function makeSessionFixture(
   const student = await db.student.create({
     data: { id: `student-${tenantId}`, tenantId, name: 'Budi' },
   })
+  // Session-bound writers require a real Enrollment (IDOR guard in event.ts).
+  await db.enrollment.create({ data: { kelasId: kelas.id, studentId: student.id } })
   const session = await db.classSession.create({
     data: {
       kelasId: kelas.id,

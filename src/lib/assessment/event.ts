@@ -30,6 +30,24 @@ export type RecordCorrectionInput = {
   clientKey?: string
 }
 
+/** Input for an EXAM event. The stored payload is exactly `{ score }`. */
+export type RecordExamInput = {
+  sessionId: string
+  studentId: string
+  score: number
+  note?: string
+  clientKey?: string
+}
+
+/** Input for a POINTS event. The stored payload is exactly `{ points }` (a delta). */
+export type RecordPointsInput = {
+  sessionId: string
+  studentId: string
+  points: number
+  note?: string
+  clientKey?: string
+}
+
 /**
  * Resolve the tenant that owns a class session, enforcing the caller's access.
  *
@@ -80,17 +98,18 @@ async function resolveSessionTenant(sessionId: string): Promise<string> {
  */
 async function resolveOriginalEvent(
   eventId: string,
-): Promise<{ event: AssessmentEvent; tenantId: string }> {
+): Promise<{ event: AssessmentEvent; sessionId: string; tenantId: string }> {
   const original = await db.assessmentEvent.findUnique({ where: { id: eventId } })
   if (original === null) {
     throw new AuthorizationError('FORBIDDEN', 'event not found')
   }
   // Corrections only apply to session-bound events (PROMOTION has sessionId null).
-  if (original.sessionId === null) {
+  const sessionId = original.sessionId
+  if (sessionId === null) {
     throw new AuthorizationError('FORBIDDEN', 'event has no session')
   }
-  const tenantId = await resolveSessionTenant(original.sessionId)
-  return { event: original, tenantId }
+  const tenantId = await resolveSessionTenant(sessionId)
+  return { event: original, sessionId, tenantId }
 }
 
 /**
@@ -110,6 +129,60 @@ async function findByIdempotencyKey(clientKey: string | undefined): Promise<Asse
 }
 
 /**
+ * Assert every session-bound writer may write `studentId` in `sessionId`.
+ *
+ * Shared by SCORE, EXAM, POINTS, and CORRECTION. Beyond the tenant match it
+ * checks the real Enrollment row: a student from the same tenant but not
+ * enrolled in the session's kelas must not be scoreable through a guessed id
+ * (IDOR). actorId is returned from the session, never from client input.
+ *
+ * Args:
+ *   sessionId: Session the write is attached to.
+ *   studentId: Student being assessed.
+ *
+ * Returns:
+ *   The owning tenantId and the authenticated user's id.
+ *
+ * Raises:
+ *   AuthorizationError: UNAUTHORIZED/FORBIDDEN for missing session, missing
+ *     tenant context, foreign session/student, or a student not enrolled in
+ *     the session's class.
+ *   SubscriptionError: TENANT_READ_ONLY when the tenant cannot accept writes.
+ */
+export async function assertSessionStudentWritable(
+  sessionId: string,
+  studentId: string,
+): Promise<{ tenantId: string; userId: string }> {
+  const user = await getSession()
+  if (user === null) {
+    throw new AuthorizationError('UNAUTHORIZED', 'no active session')
+  }
+  if (user.tenantId === null) {
+    throw new AuthorizationError('FORBIDDEN', 'tenant context required')
+  }
+
+  const tenantId = await resolveSessionTenant(sessionId)
+  const session = await db.classSession.findUnique({ where: { id: sessionId } })
+  if (session === null) {
+    throw new AuthorizationError('FORBIDDEN', 'session not found')
+  }
+
+  const student = await db.student.findUnique({ where: { id: studentId } })
+  if (student === null || student.tenantId !== tenantId) {
+    throw new AuthorizationError('FORBIDDEN', 'student tenant mismatch')
+  }
+  const enrollment = await db.enrollment.findFirst({
+    where: { kelasId: session.kelasId, studentId },
+  })
+  if (enrollment === null) {
+    throw new AuthorizationError('FORBIDDEN', 'student not enrolled in this session class')
+  }
+
+  await assertTenantWritable(tenantId)
+  return { tenantId, userId: user.id }
+}
+
+/**
  * Record a SCORE event for one student in one session.
  *
  * actorId is always taken from the authenticated SessionUser — never from
@@ -126,23 +199,10 @@ async function findByIdempotencyKey(clientKey: string | undefined): Promise<Asse
  *   SubscriptionError: TENANT_READ_ONLY when the tenant cannot accept writes.
  */
 async function _recordScore(input: RecordScoreInput): Promise<AssessmentEvent> {
-  const user = await getSession()
-  if (user === null) {
-    throw new AuthorizationError('UNAUTHORIZED', 'no active session')
-  }
-  if (user.tenantId === null) {
-    throw new AuthorizationError('FORBIDDEN', 'tenant context required')
-  }
-
-  const tenantId = await resolveSessionTenant(input.sessionId)
-
-  // Student must belong to the same tenant as the session.
-  const student = await db.student.findUnique({ where: { id: input.studentId } })
-  if (student === null || student.tenantId !== tenantId) {
-    throw new AuthorizationError('FORBIDDEN', 'student tenant mismatch')
-  }
-
-  await assertTenantWritable(tenantId)
+  const { tenantId, userId } = await assertSessionStudentWritable(
+    input.sessionId,
+    input.studentId,
+  )
 
   const existing = await findByIdempotencyKey(input.clientKey)
   if (existing !== null) {
@@ -158,7 +218,7 @@ async function _recordScore(input: RecordScoreInput): Promise<AssessmentEvent> {
       kind: 'SCORE',
       sessionId: input.sessionId,
       studentId: input.studentId,
-      actorId: user.id,
+      actorId: userId,
       payload: { items: input.items },
       policyVersion,
       note: input.note ?? null,
@@ -168,6 +228,91 @@ async function _recordScore(input: RecordScoreInput): Promise<AssessmentEvent> {
 }
 
 export const recordScore = withSession(_recordScore)
+
+/**
+ * Record an EXAM event whose payload is exactly `{ score }`.
+ *
+ * The evaluator treats EXAM as the best score in the post-promotion window,
+ * so the stored number is absolute — not a delta.
+ *
+ * Args:
+ *   input: Session/student ids, numeric score, optional note and clientKey.
+ *
+ * Returns:
+ *   The created EXAM event (or the existing one for a repeated clientKey).
+ *
+ * Raises:
+ *   AuthorizationError / SubscriptionError: from assertSessionStudentWritable.
+ */
+async function _recordExam(input: RecordExamInput): Promise<AssessmentEvent> {
+  const { tenantId, userId } = await assertSessionStudentWritable(
+    input.sessionId,
+    input.studentId,
+  )
+
+  const existing = await findByIdempotencyKey(input.clientKey)
+  if (existing !== null) {
+    return existing
+  }
+  const policyVersion = await getActivePolicyVersion(tenantId)
+
+  return db.assessmentEvent.create({
+    data: {
+      kind: 'EXAM',
+      sessionId: input.sessionId,
+      studentId: input.studentId,
+      actorId: userId,
+      payload: { score: input.score },
+      policyVersion,
+      note: input.note ?? null,
+      clientKey: input.clientKey ?? null,
+    },
+  })
+}
+
+export const recordExam = withSession(_recordExam)
+
+/**
+ * Record a POINTS event whose payload is exactly `{ points }`.
+ *
+ * POINTS are deltas: the evaluator sums every event in the window.
+ *
+ * Args:
+ *   input: Session/student ids, point delta, optional note and clientKey.
+ *
+ * Returns:
+ *   The created POINTS event (or the existing one for a repeated clientKey).
+ *
+ * Raises:
+ *   AuthorizationError / SubscriptionError: from assertSessionStudentWritable.
+ */
+async function _recordPoints(input: RecordPointsInput): Promise<AssessmentEvent> {
+  const { tenantId, userId } = await assertSessionStudentWritable(
+    input.sessionId,
+    input.studentId,
+  )
+
+  const existing = await findByIdempotencyKey(input.clientKey)
+  if (existing !== null) {
+    return existing
+  }
+  const policyVersion = await getActivePolicyVersion(tenantId)
+
+  return db.assessmentEvent.create({
+    data: {
+      kind: 'POINTS',
+      sessionId: input.sessionId,
+      studentId: input.studentId,
+      actorId: userId,
+      payload: { points: input.points },
+      policyVersion,
+      note: input.note ?? null,
+      clientKey: input.clientKey ?? null,
+    },
+  })
+}
+
+export const recordPoints = withSession(_recordPoints)
 
 /**
  * Record a CORRECTION that supersedes a prior SCORE (or other) event.
@@ -187,16 +332,10 @@ export const recordScore = withSession(_recordScore)
  *   SubscriptionError: TENANT_READ_ONLY when the tenant cannot accept writes.
  */
 async function _recordCorrection(input: RecordCorrectionInput): Promise<AssessmentEvent> {
-  const user = await getSession()
-  if (user === null) {
-    throw new AuthorizationError('UNAUTHORIZED', 'no active session')
-  }
-  if (user.tenantId === null) {
-    throw new AuthorizationError('FORBIDDEN', 'tenant context required')
-  }
-
-  const { event: original, tenantId } = await resolveOriginalEvent(input.eventId)
-  await assertTenantWritable(tenantId)
+  const { event: original, sessionId } = await resolveOriginalEvent(input.eventId)
+  // The original event must belong to the caller's tenant AND to a student
+  // enrolled in that very session — a foreign eventId is not correctable.
+  const { userId } = await assertSessionStudentWritable(sessionId, original.studentId)
 
   const existing = await findByIdempotencyKey(input.clientKey)
   if (existing !== null) {
@@ -206,9 +345,9 @@ async function _recordCorrection(input: RecordCorrectionInput): Promise<Assessme
   return db.assessmentEvent.create({
     data: {
       kind: 'CORRECTION',
-      sessionId: original.sessionId,
+      sessionId,
       studentId: original.studentId,
-      actorId: user.id,
+      actorId: userId,
       payload: { items: input.items },
       policyVersion: original.policyVersion,
       supersedesId: original.id,
@@ -265,3 +404,42 @@ async function _getDefaultScores(
 }
 
 export const getDefaultScores = withSession(_getDefaultScores)
+
+/**
+ * Latest SCORE event per student in one session, for the correction form.
+ *
+ * CORRECTION rows are ignored here: the form must supersede the original
+ * SCORE, not a previous correction. Scoped through the session's tenant, so a
+ * guessed sessionId from another tenant is rejected.
+ *
+ * Args:
+ *   sessionId: Session whose SCORE history is inspected.
+ *   studentIds: Roster students to look up.
+ *
+ * Returns:
+ *   Map of studentId → latest SCORE event (ordered by createdAt/id).
+ *
+ * Raises:
+ *   AuthorizationError: UNAUTHORIZED/FORBIDDEN when the session is missing or
+ *     belongs to another tenant.
+ */
+async function _getLatestScorePerStudent(
+  sessionId: string,
+  studentIds: string[],
+): Promise<Map<string, AssessmentEvent>> {
+  await resolveSessionTenant(sessionId)
+  const latest = new Map<string, AssessmentEvent>()
+  if (studentIds.length === 0) {
+    return latest
+  }
+  const events = await db.assessmentEvent.findMany({
+    where: { sessionId, studentId: { in: studentIds }, kind: 'SCORE' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  for (const event of events) {
+    latest.set(event.studentId, event)
+  }
+  return latest
+}
+
+export const getLatestScorePerStudent = withSession(_getLatestScorePerStudent)

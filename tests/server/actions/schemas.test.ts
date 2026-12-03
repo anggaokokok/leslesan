@@ -4,10 +4,13 @@ import {
   createProgramSchema,
   createSessionSchema,
   createStudentSchema,
+  createUserSchema,
   createTenantSchema,
   deleteStudentSchema,
   loginSchema,
   parseOrThrow,
+  recordExamSchema,
+  recordPointsSchema,
   setTenantStatusSchema,
   updateStudentSchema,
 } from '@/server/actions/schemas'
@@ -94,6 +97,65 @@ describe('schema validasi write actions', () => {
         }).success,
       ).toBe(false)
     })
+  })
+
+  describe('createUserSchema', () => {
+    it('hanya menerima role COACH atau PARENT', () => {
+      expect(
+        createUserSchema.safeParse({
+          email: 'coach@les.test',
+          password: 'PasswordYangCukupPanjang123',
+          role: 'COACH',
+        }).success,
+      ).toBe(true)
+      expect(
+        createUserSchema.safeParse({
+          email: 'wali@les.test',
+          password: 'PasswordYangCukupPanjang123',
+          role: 'PARENT',
+        }).success,
+      ).toBe(true)
+      for (const role of ['OWNER', 'ADMIN']) {
+        expect(
+          createUserSchema.safeParse({
+            email: 'eskalasi@les.test',
+            password: 'PasswordYangCukupPanjang123',
+            role,
+          }).success,
+        ).toBe(false)
+      }
+    })
+
+    it('password minimal 12 karakter dan email maksimal 320', () => {
+      expect(
+        createUserSchema.safeParse({
+          email: 'a@les.test',
+          password: 'pendek',
+          role: 'COACH',
+        }).success,
+      ).toBe(false)
+      expect(
+        createUserSchema.safeParse({
+          email: `${'a'.repeat(320)}@les.test`,
+          password: 'PasswordYangCukupPanjang123',
+          role: 'COACH',
+        }).success,
+      ).toBe(false)
+    })
+  })
+
+  describe('recordExamSchema dan recordPointsSchema', () => {
+    for (const schema of [recordExamSchema, recordPointsSchema]) {
+      it('menerima angka non-negatif dan menolak negatif, NaN, Infinity, kosong', () => {
+        const field = schema === recordExamSchema ? 'score' : 'points'
+        expect(schema.safeParse({ [field]: 0 }).success).toBe(true)
+        expect(schema.safeParse({ [field]: 8.5 }).success).toBe(true)
+        expect(schema.safeParse({ [field]: -1 }).success).toBe(false)
+        expect(schema.safeParse({ [field]: Number.NaN }).success).toBe(false)
+        expect(schema.safeParse({ [field]: Number.POSITIVE_INFINITY }).success).toBe(false)
+        expect(schema.safeParse({}).success).toBe(false)
+      })
+    }
   })
 
   describe('loginSchema', () => {

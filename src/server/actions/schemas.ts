@@ -25,6 +25,19 @@ export const createStudentSchema = z.object({
 })
 export type CreateStudentInput = z.infer<typeof createStudentSchema>
 
+/**
+ * createUser — admin provisions a COACH or PARENT account.
+ *
+ * Role is a closed enum so a form payload cannot escalate to OWNER/ADMIN.
+ * Password length is enforced here (server-side), never only in the browser.
+ */
+export const createUserSchema = z.object({
+  email: z.string().trim().min(1, 'wajib diisi').max(320, 'tidak valid'),
+  password: z.string().min(12, 'minimal 12 karakter').max(1024, 'tidak valid'),
+  role: z.enum(['COACH', 'PARENT']),
+})
+export type CreateUserInput = z.infer<typeof createUserSchema>
+
 /** updateStudent — form fields: id, name, parentId (optional; null clears). */
 export const updateStudentSchema = z.object({
   id,
@@ -60,6 +73,25 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'wajib diisi').max(1024, 'tidak valid'),
 })
 export type LoginInput = z.infer<typeof loginSchema>
+
+/**
+ * Score-like payloads for the non-checklist writers.
+ *
+ * Both are finite non-negative numbers: NaN/Infinity would poison the
+ * evaluator's sums/averages, and "kosong" (missing field) fails the object.
+ */
+const boundedScore = z
+  .number({ invalid_type_error: 'harus angka' })
+  .finite('harus angka berhingga')
+  .nonnegative('tidak boleh negatif')
+
+/** recordExam — payload is exactly `{ score }` (evaluator.ts: ExamPayload). */
+export const recordExamSchema = z.object({ score: boundedScore })
+export type RecordExamPayload = z.infer<typeof recordExamSchema>
+
+/** recordPoints — payload is exactly `{ points }` (a positive delta). */
+export const recordPointsSchema = z.object({ points: boundedScore })
+export type RecordPointsPayload = z.infer<typeof recordPointsSchema>
 
 /** createTenant — form fields: name, unique slug. */
 export const createTenantSchema = z.object({

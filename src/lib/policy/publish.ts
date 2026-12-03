@@ -7,6 +7,7 @@ import {
   type PolicyEvidence,
 } from '@/lib/policy/evaluator'
 import { policySchema, type PolicyDocument } from '@/lib/policy/schema'
+import { resolveCurrentLevelId } from '@/lib/parent/view'
 
 /**
  * Baseline document used when a tenant has never published a policy.
@@ -178,7 +179,6 @@ export async function dryRunPolicy(
 ): Promise<DryRunRow[]> {
   const students = await db.student.findMany({
     where: { tenantId },
-    select: { id: true },
     orderBy: { id: 'asc' },
   })
   if (students.length === 0) {
@@ -205,29 +205,29 @@ export async function dryRunPolicy(
   const beforeVersion = await getActivePolicyVersion(tenantId)
   const afterVersion = beforeVersion + 1
 
-  // Student has no level field yet (LevelProgress is Task 12); placeholder.
-  const currentLevelId = ''
-
-  return students.map((student) => {
-    const studentEvents = eventsByStudent.get(student.id) ?? []
-    const before = evaluatePolicy({
-      events: studentEvents,
-      policy: beforeDoc,
-      policyVersion: beforeVersion,
-      currentLevelId,
-    })
-    const after = evaluatePolicy({
-      events: studentEvents,
-      policy: doc,
-      policyVersion: afterVersion,
-      currentLevelId,
-    })
-    return {
-      studentId: student.id,
-      before: toSide(before),
-      after: toSide(after),
-    }
-  })
+  return Promise.all(
+    students.map(async (student) => {
+      const currentLevelId = await resolveCurrentLevelId(student)
+      const studentEvents = eventsByStudent.get(student.id) ?? []
+      const before = evaluatePolicy({
+        events: studentEvents,
+        policy: beforeDoc,
+        policyVersion: beforeVersion,
+        currentLevelId,
+      })
+      const after = evaluatePolicy({
+        events: studentEvents,
+        policy: doc,
+        policyVersion: afterVersion,
+        currentLevelId,
+      })
+      return {
+        studentId: student.id,
+        before: toSide(before),
+        after: toSide(after),
+      }
+    }),
+  )
 }
 
 /**

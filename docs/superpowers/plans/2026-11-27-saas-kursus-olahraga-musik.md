@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-27-saas-kursus-olahraga-musik-design.md`
 
+> **Catatan cakupan:** Checklist di bawah menandai item **dalam rencana ini** sebagai selesai. Item di luar rencana — user provisioning, PWA, writer `EXAM`/`POINTS`, dan UI `createSession`/koreksi — adalah gap terpisah yang dikerjakan setelah rencana ini, bukan bagian dari checklist ini.
+
 ## Global Constraints
 
 - Satu tenant = satu mekanisme (`EXAM` | `POINTS` | `MANUAL`) dan satu aturan approver; tangga level dan checklist per program.
@@ -44,7 +46,7 @@
 **Interfaces:**
 - Produces: `Tenant { id, name, slug, status, planId, expiresAt, createdAt }`, `Plan { id, name, maxStudents, maxCoaches }`, `User { id, email, role, tenantId }`, enum `TenantStatus { TRIAL ACTIVE EXPIRED SUSPENDED }`, enum `Role { OWNER ADMIN COACH PARENT }`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('membuat tenant TRIAL dan user ADMIN yang terhubung', async () => {
@@ -55,21 +57,21 @@ it('membuat tenant TRIAL dan user ADMIN yang terhubung', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/db/schema.test.ts`
 Expected: FAIL — tabel belum ada.
 
-- [ ] **Step 3: Definisikan model di `prisma/schema.prisma`**
+- [x] **Step 3: Definisikan model di `prisma/schema.prisma`**
 
 Jalankan `npx prisma migrate dev --name init` untuk menghasilkan migration. `Tenant.status` default `TRIAL`; `User.tenantId` nullable hanya untuk `OWNER`.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/db/schema.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prisma/ tests/db/schema.test.ts
@@ -87,7 +89,7 @@ git commit -m "feat: add tenant, plan, user schema"
 - Consumes: `Role`, `TenantStatus` dari Task 1.
 - Produces: `type SessionUser = { id: string; role: Role; tenantId: string | null }`, `getSession(): Promise<SessionUser | null>`, `requireRole(...roles: Role[]): Promise<SessionUser>`, `requireTenant(): Promise<{ userId: string; tenantId: string }>`, `assertTenantAccess(user: SessionUser, tenantId: string): void`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('menolak admin mengakses tenant lain', () => {
@@ -101,21 +103,21 @@ it('owner tidak bisa mengakses data assessment tenant', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/auth/guards.test.ts`
 Expected: FAIL — fungsi belum ada.
 
-- [ ] **Step 3: Implementasi guards di `src/lib/auth/session.ts` dan `src/lib/tenant/context.ts`**
+- [x] **Step 3: Implementasi guards di `src/lib/auth/session.ts` dan `src/lib/tenant/context.ts`**
 
 `assertTenantAccess` melempar `FORBIDDEN` bila `user.tenantId !== tenantId` dan role bukan `OWNER`. `requireTenant` melempar `FORBIDDEN` bila `tenantId === null`.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/auth/guards.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lib/auth/session.ts src/lib/tenant/context.ts tests/lib/auth/guards.test.ts
@@ -133,7 +135,7 @@ git commit -m "feat: add tenant scoping and role guards"
 - Consumes: `requireRole`, `assertTenantAccess` dari Task 2.
 - Produces: `listTenants(): Promise<Tenant[]>`, `createTenant(input: { name: string; slug: string }): Promise<Tenant>`, `setTenantStatus(tenantId: string, status: TenantStatus): Promise<Tenant>`, `assignPlan(tenantId: string, planId: string, expiresAt: Date): Promise<Tenant>`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('owner melihat semua tenant', async () => {
@@ -146,21 +148,21 @@ it('admin ditolak saat memanggil listTenants', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/server/actions/tenant.test.ts`
 Expected: FAIL — action belum ada.
 
-- [ ] **Step 3: Implementasi action dan halaman**
+- [x] **Step 3: Implementasi action dan halaman**
 
 `listTenants` memanggil `requireRole('OWNER')`. Halaman menampilkan tabel tenant dengan kolom status, paket, kuota murid/pelatih, dan tanggal berakhir, serta tombol ubah status dan tombol buat tenant baru. Kuota v1 hanya ditampilkan, tidak memblokir input.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/server/actions/tenant.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/server/actions/tenant.ts src/app/'(platform)'/tenants/page.tsx tests/server/actions/tenant.test.ts
@@ -177,7 +179,7 @@ git commit -m "feat: add owner tenant console"
 - Consumes: `TenantStatus` dari Task 1.
 - Produces: `assertTenantWritable(tenantId: string): Promise<void>` — melempar `TENANT_READ_ONLY` bila status `EXPIRED` atau `SUSPENDED`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('menolak input saat tenant expired', async () => {
@@ -189,21 +191,21 @@ it('mengizinkan input saat tenant aktif', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/subscription/guard.test.ts`
 Expected: FAIL — guard belum ada.
 
-- [ ] **Step 3: Implementasi guard dan pasang di semua action penulisan**
+- [x] **Step 3: Implementasi guard dan pasang di semua action penulisan**
 
 `assertTenantWritable` membaca status tenant dari DB. Action di Task 7, 8, 10, 12 harus memanggilnya sebelum menulis.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/subscription/guard.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lib/subscription/guard.ts tests/lib/subscription/guard.test.ts
@@ -222,7 +224,7 @@ git commit -m "feat: enforce read-only on expired tenants"
 **Interfaces:**
 - Produces: `Program { id, tenantId, name, kind }`, enum `ProgramKind { SPORT MUSIC }`, `Kelas { id, tenantId, programId, name }`, `Enrollment { id, kelasId, studentId }`, `Student { id, tenantId, name, parentId }`, `ClassSession { id, kelasId, coachId, heldAt }`, `Level { id, programId, name, order }`, `ChecklistItem { id, programId, levelId, name, order }`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('program renang punya level dan checklist sendiri', async () => {
@@ -233,21 +235,21 @@ it('program renang punya level dan checklist sendiri', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/db/domain.test.ts`
 Expected: FAIL — model belum ada.
 
-- [ ] **Step 3: Tambahkan model ke schema dan jalankan migrasi**
+- [x] **Step 3: Tambahkan model ke schema dan jalankan migrasi**
 
 Run: `npx prisma migrate dev --name domain`
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/db/domain.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prisma/ tests/db/domain.test.ts
@@ -265,7 +267,7 @@ git commit -m "feat: add program, class, level, checklist schema"
 - Consumes: `requireTenant`, `assertTenantAccess` dari Task 2, `assertTenantWritable` dari Task 4.
 - Produces: `createProgram(input: { name: string; kind: ProgramKind }): Promise<Program>`, `addLevel(programId: string, name: string, order: number): Promise<Level>`, `addChecklistItem(programId: string, levelId: string, name: string, order: number): Promise<ChecklistItem>`, `createKelas(input: { programId: string; name: string }): Promise<Kelas>`, `enrollStudent(kelasId: string, studentId: string): Promise<Enrollment>`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('admin tidak bisa menambah level ke program tenant lain', async () => {
@@ -273,21 +275,21 @@ it('admin tidak bisa menambah level ke program tenant lain', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/server/actions/program.test.ts`
 Expected: FAIL — action belum ada.
 
-- [ ] **Step 3: Implementasi action dengan tenant scoping**
+- [x] **Step 3: Implementasi action dengan tenant scoping**
 
 Setiap action memanggil `requireTenant()` lalu `assertTenantAccess()` terhadap `tenantId` milik program/kelas yang disasar.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/server/actions/program.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/server/actions/program.ts src/app/'(tenant)'/admin/programs/page.tsx tests/server/actions/program.test.ts
@@ -304,7 +306,7 @@ git commit -m "feat: add program and class setup actions"
 - Consumes: `requireTenant`, `assertTenantWritable` dari Task 4.
 - Produces: `createSession(kelasId: string, coachId: string, heldAt: Date): Promise<ClassSession>`, `getSessionRoster(sessionId: string): Promise<Student[]>` — murid diambil dari `Enrollment` kelas yang bersangkutan, bukan input manual.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('roster berasal dari enrollment, bukan daftar manual', async () => {
@@ -313,21 +315,21 @@ it('roster berasal dari enrollment, bukan daftar manual', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/server/actions/session.test.ts`
 Expected: FAIL — action belum ada.
 
-- [ ] **Step 3: Implementasi action**
+- [x] **Step 3: Implementasi action**
 
 `getSessionRoster` meng-query `Enrollment` where `kelasId = session.kelasId` lalu mengambil `Student` terkait.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/server/actions/session.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/server/actions/session.ts tests/server/actions/session.test.ts
@@ -347,7 +349,7 @@ git commit -m "feat: add session roster from enrollment"
 - Produces: `type AssessmentKind = 'SCORE' | 'CORRECTION' | 'EXAM' | 'POINTS' | 'PROMOTION'`, `recordScore(input: { sessionId, studentId, actorId, items: { checklistItemId: string; value: number }[], note?: string, policyVersion: number }): Promise<AssessmentEvent>`, `recordCorrection(input: { eventId: string; items: { checklistItemId: string; value: number }[]; actorId: string }): Promise<AssessmentEvent>`, `getDefaultScores(studentId: string, checklistItemIds: string[]): Promise<Record<string, number>>`.
 - Helper test: sumPoints(studentId: string): Promise<number> — menjumlahkan payload event POINTS untuk student; didefinisikan lokal di file test.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('koreksi membuat event baru, bukan mengubah event lama', async () => {
@@ -366,21 +368,21 @@ it('koreksi tidak menambah poin ganda', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/assessment/event.test.ts`
 Expected: FAIL — modul belum ada.
 
-- [ ] **Step 3: Implementasi event store**
+- [x] **Step 3: Implementasi event store**
 
 `recordScore` menulis event `SCORE` dengan `payload` berisi array nilai dan `policyVersion`. `recordCorrection` menulis event `CORRECTION` dengan `supersedesId`. `getDefaultScores` mengambil nilai terakhir per checklist item dari event `SCORE` sebelumnya.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/assessment/event.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prisma/ src/lib/assessment/event.ts src/app/'(tenant)'/coach/sessions/'[id]'/page.tsx tests/lib/assessment/event.test.ts
@@ -398,7 +400,7 @@ git commit -m "feat: add append-only assessment events"
 **Interfaces:**
 - Produces: `type PolicyNode = { type: 'threshold'; source: 'checklist_average' | 'exam_score'; min: number } | { type: 'sum'; source: 'points'; min: number } | { type: 'approver'; role: 'COACH' } | { type: 'and'; nodes: PolicyNode[] } | { type: 'or'; nodes: PolicyNode[] }`, `type PolicyDocument = { mechanism: 'EXAM' | 'POINTS' | 'MANUAL'; rule: PolicyNode; predicates: { label: string; min: number }[] }`, `policySchema: ZodType<PolicyDocument>`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('menolak node type yang tidak dikenal', () => {
@@ -417,21 +419,21 @@ it('menerima ketiga mekanisme', () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/policy/schema.test.ts`
 Expected: FAIL — schema belum ada.
 
-- [ ] **Step 3: Implementasi Zod schema**
+- [x] **Step 3: Implementasi Zod schema**
 
 Gunakan `z.discriminatedUnion` untuk `PolicyNode`. Tambahkan `.refine` yang memastikan node `approver` dengan `role: 'COACH'` muncul sebagai node terakhir pada cabang terdalam.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/policy/schema.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lib/policy/schema.ts tests/lib/policy/schema.test.ts
@@ -450,7 +452,7 @@ git commit -m "feat: add closed policy schema"
 - Consumes: `policySchema` dari Task 9, `assertTenantWritable` dari Task 4.
 - Produces: `validatePolicy(doc: unknown): PolicyDocument`, `dryRunPolicy(tenantId: string, doc: PolicyDocument): Promise<{ studentId: string; before: boolean; after: boolean }[]>`, `publishPolicy(tenantId: string, doc: PolicyDocument, effectiveFrom: Date): Promise<Policy>`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('dry-run menunjukkan perubahan tanpa menulis policy', async () => {
@@ -466,21 +468,21 @@ it('publish menaikkan versi', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/policy/publish.test.ts`
 Expected: FAIL — modul belum ada.
 
-- [ ] **Step 3: Implementasi publish dan dry-run**
+- [x] **Step 3: Implementasi publish dan dry-run**
 
 `dryRunPolicy` mengevaluasi event historis dengan policy lama dan policy baru lalu membandingkan hasilnya, tanpa menulis. `publishPolicy` menyimpan `version = max(version) + 1`, `effectiveFrom`, dan `publishedAt`.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/policy/publish.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prisma/ src/lib/policy/publish.ts src/app/'(tenant)'/admin/policy/page.tsx tests/lib/policy/publish.test.ts
@@ -498,7 +500,7 @@ git commit -m "feat: add policy publish and dry-run"
 - Consumes: `PolicyDocument`, `PolicyNode` dari Task 9, `AssessmentEvent` dari Task 8.
 - Produces: `type EvaluationInput = { events: AssessmentEvent[]; policy: PolicyDocument; policyVersion: number; currentLevelId: string }`, `evaluatePolicy(input: EvaluationInput): { eligible: boolean; evidence: { type: string; passed: boolean; actual: number | boolean }[] }`, `buildProgress(input: EvaluationInput): { points: number; percent: number | null; status: 'ON_TRACK' | 'EXAM_PENDING' | 'AWAITING_COACH' | 'ELIGIBLE' }`, `predicateFor(value: number, policy: PolicyDocument): string`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('event lama tetap memakai policyVersion saat kejadian', () => {
@@ -521,21 +523,21 @@ it('predikat dihitung dari config, bukan disimpan', () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/policy/evaluator.test.ts`
 Expected: FAIL — evaluator belum ada.
 
-- [ ] **Step 3: Implementasi evaluator murni**
+- [x] **Step 3: Implementasi evaluator murni**
 
 Evaluator tidak mengakses DB. `sum` menjumlahkan event `POINTS` setelah event `PROMOTION` terakhir. `threshold` memakai rata-rata `SCORE` atau skor `EXAM` terbaik. `approver` selalu lolos hanya bila ada event `PROMOTION` dengan `actorId` ber-role `COACH`. `buildProgress` menentukan `status` dari mekanisme policy.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/policy/evaluator.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lib/policy/evaluator.ts src/lib/policy/projection.ts tests/lib/policy/evaluator.test.ts
@@ -553,7 +555,7 @@ git commit -m "feat: add policy evaluator and projections"
 - Consumes: `evaluatePolicy` dari Task 11, `requireTenant`, `assertTenantWritable`.
 - Produces: `requestPromotion(input: { studentId: string; toLevelId: string }): Promise<{ eligible: boolean; evidence: unknown[] }>`, `approvePromotion(input: { studentId: string; fromLevelId: string; toLevelId: string; approverId: string; policyVersion: number }): Promise<PromotionDecision>`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('promosi ditolak tanpa approver COACH', async () => {
@@ -567,21 +569,21 @@ it('promosi mencatat basis dan policyVersion', async () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/server/actions/promotion.test.ts`
 Expected: FAIL — action belum ada.
 
-- [ ] **Step 3: Implementasi action**
+- [x] **Step 3: Implementasi action**
 
 `approvePromotion` memverifikasi role `COACH` dari `approverId`, menulis event `PROMOTION`, `PromotionDecision`, dan memperbarui `LevelProgress` untuk jenjang baru.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/server/actions/promotion.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prisma/ src/server/actions/promotion.ts tests/server/actions/promotion.test.ts
@@ -601,7 +603,7 @@ git commit -m "feat: add promotion decision with coach approval"
 - Consumes: `buildProgress`, `predicateFor` dari Task 11, `PolicyDocument` dari Task 9.
 - Produces: `formatProgress(progress: ReturnType<typeof buildProgress>, policy: PolicyDocument): { headline: string; detail: string; predicate: string }`.
 
-- [ ] **Step 1: Tulis test gagal**
+- [x] **Step 1: Tulis test gagal**
 
 ```ts
 it('tenant poin menampilkan persentase', () => {
@@ -617,21 +619,21 @@ it('tenant manual menampilkan menunggu pelatih', () => {
 })
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `npx vitest run tests/lib/parent/format.test.ts`
 Expected: FAIL — formatter belum ada.
 
-- [ ] **Step 3: Implementasi formatter dan halaman**
+- [x] **Step 3: Implementasi formatter dan halaman**
 
 `formatProgress` bercabang pada `policy.mechanism`. Predikat selalu dihitung dari `predicateFor`, bukan dari data tersimpan. Halaman menampilkan headline, detail, predikat per komponen checklist, dan catatan pelatih.
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `npx vitest run tests/lib/parent/format.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lib/parent/format.ts src/app/'(tenant)'/parent/progress/page.tsx tests/lib/parent/format.test.ts

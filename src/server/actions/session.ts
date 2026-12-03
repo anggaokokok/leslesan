@@ -2,7 +2,7 @@
 
 import { withSession } from '@/lib/auth/boundary'
 import type { ClassSession, Student } from '@prisma/client'
-import { assertTenantAccess, AuthorizationError, requireRole } from '@/lib/auth/session'
+import { assertTenantAccess, AuthorizationError, getSession, requireRole } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { assertTenantWritable } from '@/lib/subscription/guard'
 import { requireTenant } from '@/lib/tenant/context'
@@ -82,6 +82,89 @@ async function _createSession(
 }
 
 export const createSession = withSession(_createSession)
+
+/** One row of the /coach/sessions index. */
+export type SessionSummary = {
+  id: string
+  heldAt: Date
+  kelasId: string
+  kelasName: string
+  programName: string
+  coachId: string
+}
+
+/**
+ * List class sessions of the caller's tenant for the training-session index.
+ *
+ * Scoping is through the kelas relation (kelas.tenantId), never a scalar on
+ * ClassSession. A COACH only sees sessions they actually ran (coachId); an
+ * ADMIN sees every session of the tenant.
+ *
+ * Returns:
+ *   Session summaries with kelas/program names, newest heldAt first.
+ *
+ * Raises:
+ *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for OWNER
+ *     (no tenant context).
+ */
+async function _listSessions(): Promise<SessionSummary[]> {
+  const { tenantId, userId } = await requireTenant()
+  const user = await getSession()
+  const coachFilter = user?.role === 'COACH' ? { coachId: userId } : {}
+  const sessions = await db.classSession.findMany({
+    where: { kelas: { tenantId }, ...coachFilter },
+    include: { kelas: { include: { program: true } } },
+    orderBy: { heldAt: 'desc' },
+  })
+  return sessions.map((session) => ({
+    id: session.id,
+    heldAt: session.heldAt,
+    kelasId: session.kelasId,
+    kelasName: session.kelas.name,
+    programName: session.kelas.program.name,
+    coachId: session.coachId,
+  }))
+}
+
+export const listSessions = withSession(_listSessions)
+
+/** Options for the create-session form: tenant classes and tenant coaches. */
+export type SessionSetup = {
+  kelas: { id: string; name: string }[]
+  coaches: { id: string; email: string }[]
+}
+
+/**
+ * Load create-session dropdown options for the caller's tenant.
+ *
+ * Only tenant classes and COACH users are selected — OWNER (tenantId null),
+ * ADMIN, and PARENT never appear. Write authorization stays in createSession.
+ *
+ * Returns:
+ *   Classes and coaches available for session setup, ordered by name/email.
+ *
+ * Raises:
+ *   AuthorizationError: UNAUTHORIZED without a session, FORBIDDEN for OWNER
+ *     (no tenant context).
+ */
+async function _listSessionSetup(): Promise<SessionSetup> {
+  const { tenantId } = await requireTenant()
+  const [kelas, coaches] = await Promise.all([
+    db.kelas.findMany({
+      where: { tenantId },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    }),
+    db.user.findMany({
+      where: { tenantId, role: 'COACH' },
+      select: { id: true, email: true },
+      orderBy: { email: 'asc' },
+    }),
+  ])
+  return { kelas, coaches }
+}
+
+export const listSessionSetup = withSession(_listSessionSetup)
 
 /**
  * List the students enrolled in the class a session was held for.

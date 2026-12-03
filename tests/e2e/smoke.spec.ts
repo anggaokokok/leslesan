@@ -22,6 +22,19 @@ test.describe('smoke: landing publik, auth gate, login, nav, logout', () => {
     await expect(page.getByRole('link', { name: 'Masuk', exact: true }).first()).toBeVisible()
   })
 
+  test('manifest PWA tersedia dan memuat ikon maskable', async ({ request }) => {
+    const response = await request.get('/manifest.webmanifest')
+    expect(response.status()).toBe(200)
+    const body = await response.json()
+    expect(body.name).toBe('Les Lesan')
+    expect(body.start_url).toBe('/')
+    expect(body.display).toBe('standalone')
+    expect(body.icons).toEqual([
+      expect.objectContaining({ src: '/icon-192.png', purpose: 'any maskable' }),
+      expect.objectContaining({ src: '/icon-512.png', purpose: 'any maskable' }),
+    ])
+  })
+
   test('login tetap publik tanpa cookie', async ({ page }) => {
     const response = await page.goto('/login')
     expect(response?.status()).toBe(200)

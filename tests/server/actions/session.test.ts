@@ -2,7 +2,12 @@ import type { ClassSession, Kelas, Student } from '@prisma/client'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { runWithSession, type SessionUser } from '@/lib/auth/session'
 import { db } from '@/lib/db'
-import { createSession, getSessionRoster } from '@/server/actions/session'
+import {
+  createSession,
+  getSessionRoster,
+  listSessions,
+  listSessionSetup,
+} from '@/server/actions/session'
 
 const asAdminA: SessionUser = { id: 'a1', role: 'ADMIN', tenantId: 'tenant-a' }
 const asCoachA: SessionUser = { id: 'c1', role: 'COACH', tenantId: 'tenant-a' }
@@ -217,6 +222,88 @@ describe('sesi latihan dan roster murid dari enrollment', () => {
         runWithSession(asCoachA, () => createSession(kelas.id, 'ghost-coach', heldAt)),
       ).rejects.toThrow('FORBIDDEN')
       expect(await db.classSession.count()).toBe(0)
+    })
+  })
+
+  describe('listSessions', () => {
+    it('hanya mengembalikan sesi tenant sendiri beserta nama kelas dan program', async () => {
+      const kelasA = await makeKelas('tenant-a')
+      const kelasB = await makeKelas('tenant-b', 'kelas-b')
+      await makeSession(kelasA.id, 'session-a')
+      await makeSession(kelasB.id, 'session-b')
+
+      const sessions = await runWithSession(asAdminA, () => listSessions())
+
+      expect(sessions.map((s) => s.id)).toEqual(['session-a'])
+      expect(sessions[0]).toMatchObject({
+        kelasId: kelasA.id,
+        kelasName: 'Senin Pagi',
+        programName: 'Renang',
+        coachId: 'c1',
+      })
+    })
+
+    it('coach hanya melihat sesi yang dipimpinnya', async () => {
+      const kelas = await makeKelas('tenant-a')
+      await db.user.create({
+        data: { id: 'c2', email: 'c2@les.test', role: 'COACH', tenantId: 'tenant-a' },
+      })
+      await makeSession(kelas.id, 'session-c1')
+      await db.classSession.create({
+        data: {
+          id: 'session-c2',
+          kelasId: kelas.id,
+          coachId: 'c2',
+          heldAt: new Date('2026-11-28T09:00:00.000Z'),
+        },
+      })
+
+      const coachSessions = await runWithSession(asCoachA, () => listSessions())
+      expect(coachSessions.map((s) => s.id)).toEqual(['session-c1'])
+
+      const adminSessions = await runWithSession(asAdminA, () => listSessions())
+      expect(adminSessions.map((s) => s.id)).toEqual(['session-c2', 'session-c1'])
+    })
+
+    it('diurutkan berdasarkan heldAt descending', async () => {
+      const kelas = await makeKelas('tenant-a')
+      await makeSession(kelas.id, 'session-lama')
+      await db.classSession.create({
+        data: {
+          id: 'session-baru',
+          kelasId: kelas.id,
+          coachId: 'c1',
+          heldAt: new Date('2026-12-01T09:00:00.000Z'),
+        },
+      })
+
+      const sessions = await runWithSession(asAdminA, () => listSessions())
+      expect(sessions.map((s) => s.id)).toEqual(['session-baru', 'session-lama'])
+    })
+
+    it('ditolak tanpa sesi aktif dan untuk owner', async () => {
+      await expect(listSessions()).rejects.toThrow('UNAUTHORIZED')
+      await expect(runWithSession(asOwner, () => listSessions())).rejects.toThrow('FORBIDDEN')
+    })
+  })
+
+  describe('listSessionSetup', () => {
+    it('hanya kelas dan COACH milik tenant sendiri', async () => {
+      await makeKelas('tenant-a')
+      await makeKelas('tenant-b', 'kelas-b')
+      await db.user.create({
+        data: { id: 'cb2', email: 'cb2@les.test', role: 'COACH', tenantId: 'tenant-b' },
+      })
+
+      const setup = await runWithSession(asAdminA, () => listSessionSetup())
+
+      expect(setup.kelas).toEqual([{ id: 'kelas-1', name: 'Senin Pagi' }])
+      expect(setup.coaches).toEqual([{ id: 'c1', email: 'c1@les.test' }])
+      expect(setup.coaches.every((coach) => !('passwordHash' in coach))).toBe(true)
+    })
+
+    it('ditolak tanpa sesi aktif', async () => {
+      await expect(listSessionSetup()).rejects.toThrow('UNAUTHORIZED')
     })
   })
 })

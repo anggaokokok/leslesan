@@ -32,6 +32,34 @@ async function main(): Promise<void> {
     create: { name: 'Les Demo', slug: 'les-demo', status: 'ACTIVE' },
   })
 
+  await db.plan.upsert({
+    where: { id: 'plan-free' },
+    update: { name: 'Free', maxStudents: 10, maxCoaches: 2 },
+    create: { id: 'plan-free', name: 'Free', maxStudents: 10, maxCoaches: 2 },
+  })
+  await db.plan.upsert({
+    where: { id: 'plan-pro' },
+    update: { name: 'Pro', maxStudents: 50, maxCoaches: 10 },
+    create: { id: 'plan-pro', name: 'Pro', maxStudents: 50, maxCoaches: 10 },
+  })
+  await db.plan.upsert({
+    where: { id: 'plan-business' },
+    update: { name: 'Business', maxStudents: 200, maxCoaches: 50 },
+    create: { id: 'plan-business', name: 'Business', maxStudents: 200, maxCoaches: 50 },
+  })
+
+  // Assign the demo package once; re-running the seed never extends it.
+  const demoTenant =
+    tenant.planId === null
+      ? await db.tenant.update({
+          where: { id: tenant.id },
+          data: {
+            planId: 'plan-pro',
+            expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+          },
+        })
+      : tenant
+
   const owner = await db.user.upsert({
     where: { email: 'owner@les.test' },
     update: { passwordHash, role: 'OWNER', tenantId: null },
@@ -55,7 +83,11 @@ async function main(): Promise<void> {
   })
 
   console.log('Seed auth complete:')
-  console.log(`  tenant: ${tenant.id} (${tenant.slug})`)
+  console.log('  plans:  plan-free (Free), plan-pro (Pro), plan-business (Business)')
+  console.log(`  tenant: ${demoTenant.id} (${demoTenant.slug})`)
+  console.log(
+    `  demo plan: ${demoTenant.planId ?? 'none'} (expires ${demoTenant.expiresAt?.toISOString() ?? 'never'})`,
+  )
   console.log(`  owner:  ${owner.email} → /tenants`)
   console.log(`  admin:  ${admin.email} → /admin/programs`)
 }

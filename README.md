@@ -64,7 +64,11 @@ npm run build && npm start   # production build + serve
 npx tsc --noEmit          # typecheck
 npm test                  # Vitest (needs DATABASE_URL pointing at a migrated DB)
 npm run build             # production build
+npm run e2e               # Playwright E2E
 ```
+
+E2E membutuhkan Postgres yang sudah ter-migrasi dan Playwright Chromium
+(`npx playwright install --with-deps chromium`).
 
 ## Health
 
@@ -78,5 +82,7 @@ internal details. The route is public (no session cookie required).
   and is **single-instance only** — it does not span multiple replicas. A shared
   store (e.g. Redis) is intentionally out of scope for now.
 - **Seed guard:** `scripts/seed-auth.ts` refuses to run when `NODE_ENV=production`.
-- CI runs typecheck → test (Postgres 16 service) → build on every push/PR
-  (`.github/workflows/ci.yml`).
+- CI memiliki dua job di `.github/workflows/ci.yml`: `ci`
+  (typecheck → lint → test → build, dengan service Postgres 16) dan `e2e`
+  (build + Playwright, Postgres terpisah). Laporan Playwright diunggah dari
+  `output/playwright/` saat job `e2e` gagal.

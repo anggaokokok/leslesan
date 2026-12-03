@@ -13,7 +13,9 @@ const OWNER_LINKS: NavLink[] = [{ href: '/tenants', label: 'Daftar Tenant' }]
 const ADMIN_LINKS: NavLink[] = [
   { href: '/admin/programs', label: 'Program & Kelas' },
   { href: '/admin/students', label: 'Murid' },
+  { href: '/admin/users', label: 'Pelatih & Wali' },
   { href: '/admin/policy', label: 'Policy' },
+  { href: '/coach/sessions', label: 'Sesi Latihan' },
 ]
 
 /**
@@ -22,6 +24,7 @@ const ADMIN_LINKS: NavLink[] = [
  * COACH may still view programs/students (requireTenant only).
  */
 const COACH_LINKS: NavLink[] = [
+  { href: '/coach/sessions', label: 'Sesi Latihan' },
   { href: '/admin/programs', label: 'Program & Kelas' },
   { href: '/admin/students', label: 'Murid' },
 ]

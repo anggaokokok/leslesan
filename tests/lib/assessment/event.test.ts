@@ -3,9 +3,13 @@ import { runWithSession, type SessionUser } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import {
   getDefaultScores,
+  getLatestScorePerStudent,
   recordCorrection,
+  recordExam,
+  recordPoints,
   recordScore,
 } from '@/lib/assessment/event'
+import { foldAssessmentWindow } from '@/lib/policy/evaluator'
 
 const asCoachA: SessionUser = { id: 'coach-1', role: 'COACH', tenantId: 'tenant-a' }
 const asCoachExpired: SessionUser = { id: 'coach-x', role: 'COACH', tenantId: 'tenant-expired' }
@@ -23,6 +27,11 @@ async function sumPoints(studentId: string): Promise<number> {
 
 async function makeTenant(id: string, status: 'ACTIVE' | 'EXPIRED' | 'SUSPENDED' = 'ACTIVE') {
   return db.tenant.create({ data: { id, name: id, slug: id, status } })
+}
+
+/** Student with no Enrollment — the IDOR guard must reject them. */
+async function makeUnenrolledStudent(id: string, tenantId = 'tenant-a') {
+  return db.student.create({ data: { id, tenantId, name: id } })
 }
 
 async function makeSessionFixture(
@@ -50,6 +59,8 @@ async function makeSessionFixture(
   const student = await db.student.create({
     data: { id: `student-${tenantId}`, tenantId, name: 'Budi' },
   })
+  // Session-bound writers require a real Enrollment (IDOR guard).
+  await db.enrollment.create({ data: { kelasId: kelas.id, studentId: student.id } })
   const session = await db.classSession.create({
     data: {
       kelasId: kelas.id,
@@ -87,6 +98,7 @@ describe('assessment events append-only', () => {
     await db.tenant.deleteMany()
 
     await makeTenant('tenant-a')
+    await makeTenant('tenant-b')
     await makeTenant('tenant-expired', 'EXPIRED')
   })
 
@@ -143,6 +155,115 @@ describe('assessment events append-only', () => {
 
       expect(second.id).toBe(first.id)
       expect(await db.assessmentEvent.count()).toBe(1)
+    })
+
+    it('menolak murid yang tidak ter-enroll di kelas sesi', async () => {
+      const { sessionId } = await makeSessionFixture('tenant-a')
+      const ghost = await makeUnenrolledStudent('student-tanpa-enroll')
+      await expect(
+        runWithSession(asCoachA, () =>
+          recordScore({
+            sessionId,
+            studentId: ghost.id,
+            items: [{ checklistItemId: 'c1', value: 5 }],
+          }),
+        ),
+      ).rejects.toThrow('FORBIDDEN')
+      expect(await db.assessmentEvent.count()).toBe(0)
+    })
+  })
+
+  describe('recordExam dan recordPoints', () => {
+    it('payload persis { score } / { points }, actorId dan policyVersion dari sesi', async () => {
+      const { sessionId, studentId } = await makeSessionFixture('tenant-a')
+
+      const exam = await runWithSession(asCoachA, () =>
+        recordExam({ sessionId, studentId, score: 90 }),
+      )
+      const points = await runWithSession(asCoachA, () =>
+        recordPoints({ sessionId, studentId, points: 7 }),
+      )
+
+      expect(exam.kind).toBe('EXAM')
+      expect(exam.payload).toEqual({ score: 90 })
+      expect(exam.actorId).toBe('coach-1')
+      expect(exam.policyVersion).toBe(1)
+      expect(exam.sessionId).toBe(sessionId)
+      expect(points.kind).toBe('POINTS')
+      expect(points.payload).toEqual({ points: 7 })
+      expect(points.actorId).toBe('coach-1')
+      expect(points.policyVersion).toBe(1)
+    })
+
+    it('idempotent untuk clientKey yang sama', async () => {
+      const { sessionId, studentId } = await makeSessionFixture('tenant-a')
+      const input = { sessionId, studentId, score: 80, clientKey: 'exam-key' }
+      const first = await runWithSession(asCoachA, () => recordExam(input))
+      const second = await runWithSession(asCoachA, () => recordExam(input))
+      expect(second.id).toBe(first.id)
+      expect(await db.assessmentEvent.count({ where: { kind: 'EXAM' } })).toBe(1)
+    })
+
+    it('kontrak writer–evaluator: bestExam dan jumlah delta poin', async () => {
+      const { sessionId, studentId } = await makeSessionFixture('tenant-a')
+      await runWithSession(asCoachA, () => recordExam({ sessionId, studentId, score: 90 }))
+      await runWithSession(asCoachA, () => recordExam({ sessionId, studentId, score: 70 }))
+      await runWithSession(asCoachA, () => recordPoints({ sessionId, studentId, points: 7 }))
+      await runWithSession(asCoachA, () => recordPoints({ sessionId, studentId, points: 5 }))
+
+      const events = await db.assessmentEvent.findMany({ where: { studentId } })
+      const metrics = foldAssessmentWindow(events)
+      expect(metrics.bestExam).toBe(90)
+      expect(metrics.examCount).toBe(2)
+      expect(metrics.points).toBe(12)
+    })
+
+    it('ditolak tanpa sesi aktif', async () => {
+      const { sessionId, studentId } = await makeSessionFixture('tenant-a')
+      await expect(recordExam({ sessionId, studentId, score: 5 })).rejects.toThrow(
+        'UNAUTHORIZED',
+      )
+      await expect(recordPoints({ sessionId, studentId, points: 5 })).rejects.toThrow(
+        'UNAUTHORIZED',
+      )
+      expect(await db.assessmentEvent.count()).toBe(0)
+    })
+
+    it('ditolak saat tenant expired', async () => {
+      const { sessionId, studentId } = await makeSessionFixture('tenant-expired')
+      await expect(
+        runWithSession(asCoachExpired, () =>
+          recordPoints({ sessionId, studentId, points: 1 }),
+        ),
+      ).rejects.toThrow('TENANT_READ_ONLY')
+      expect(await db.assessmentEvent.count()).toBe(0)
+    })
+
+    it('ditolak untuk murid tenant lain', async () => {
+      const { sessionId } = await makeSessionFixture('tenant-a')
+      const foreign = await makeUnenrolledStudent('student-foreign', 'tenant-b')
+      await expect(
+        runWithSession(asCoachA, () => recordExam({ sessionId, studentId: foreign.id, score: 5 })),
+      ).rejects.toThrow('FORBIDDEN')
+    })
+
+    it('ditolak untuk murid yang tidak ter-enroll', async () => {
+      const { sessionId } = await makeSessionFixture('tenant-a')
+      const ghost = await makeUnenrolledStudent('student-ghost')
+      await expect(
+        runWithSession(asCoachA, () =>
+          recordPoints({ sessionId, studentId: ghost.id, points: 5 }),
+        ),
+      ).rejects.toThrow('FORBIDDEN')
+    })
+
+    it('ditolak untuk sesi tenant lain', async () => {
+      const { sessionId } = await makeSessionFixture('tenant-b')
+      await expect(
+        runWithSession(asCoachA, () =>
+          recordExam({ sessionId, studentId: 'student-tenant-b', score: 5 }),
+        ),
+      ).rejects.toThrow('FORBIDDEN')
     })
   })
 
@@ -219,6 +340,26 @@ describe('assessment events append-only', () => {
         recordCorrection({ eventId: original.id, items: [{ checklistItemId: 'c1', value: 9 }] }),
       ).rejects.toThrow('UNAUTHORIZED')
     })
+
+    it('menolak eventId milik tenant lain', async () => {
+      const { sessionId } = await makeSessionFixture('tenant-b')
+      const foreign = await db.assessmentEvent.create({
+        data: {
+          kind: 'SCORE',
+          sessionId,
+          studentId: 'student-tenant-b',
+          actorId: 'coach-b',
+          payload: { items: [{ checklistItemId: 'c1', value: 5 }] },
+          policyVersion: 1,
+        },
+      })
+      await expect(
+        runWithSession(asCoachA, () =>
+          recordCorrection({ eventId: foreign.id, items: [{ checklistItemId: 'c1', value: 9 }] }),
+        ),
+      ).rejects.toThrow('FORBIDDEN')
+      expect(await db.assessmentEvent.count({ where: { kind: 'CORRECTION' } })).toBe(0)
+    })
   })
 
   describe('getDefaultScores', () => {
@@ -275,6 +416,56 @@ describe('assessment events append-only', () => {
         getDefaultScores('student-none', ['c1']),
       )
       expect(defaults).toEqual({})
+    })
+  })
+
+  describe('getLatestScorePerStudent', () => {
+    it('SCORE terakhir per murid, mengabaikan CORRECTION', async () => {
+      const { sessionId, studentId, itemIds } = await makeSessionFixture('tenant-a')
+      const c1 = itemIds[0] as string
+      const session = await db.classSession.findUniqueOrThrow({ where: { id: sessionId } })
+      const second = await makeUnenrolledStudent('student-dua')
+      await db.enrollment.create({ data: { kelasId: session.kelasId, studentId: second.id } })
+
+      await runWithSession(asCoachA, () =>
+        recordScore({ sessionId, studentId, items: [{ checklistItemId: c1, value: 3 }] }),
+      )
+      const latest = await runWithSession(asCoachA, () =>
+        recordScore({ sessionId, studentId, items: [{ checklistItemId: c1, value: 7 }] }),
+      )
+      await runWithSession(asCoachA, () =>
+        recordCorrection({
+          eventId: latest.id,
+          items: [{ checklistItemId: c1, value: 9 }],
+        }),
+      )
+      const secondScore = await runWithSession(asCoachA, () =>
+        recordScore({
+          sessionId,
+          studentId: second.id,
+          items: [{ checklistItemId: c1, value: 4 }],
+        }),
+      )
+
+      const map = await runWithSession(asCoachA, () =>
+        getLatestScorePerStudent(sessionId, [studentId, second.id]),
+      )
+
+      expect(map.get(studentId)?.id).toBe(latest.id)
+      expect(map.get(studentId)?.payload).toEqual({
+        items: [{ checklistItemId: c1, value: 7 }],
+      })
+      expect(map.get(second.id)?.id).toBe(secondScore.id)
+      expect(map.size).toBe(2)
+    })
+
+    it('FORBIDDEN untuk sesi tenant lain', async () => {
+      const { sessionId } = await makeSessionFixture('tenant-b')
+      await expect(
+        runWithSession(asCoachA, () =>
+          getLatestScorePerStudent(sessionId, ['student-tenant-b']),
+        ),
+      ).rejects.toThrow('FORBIDDEN')
     })
   })
 })

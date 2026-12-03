@@ -21,8 +21,10 @@ export type CoachFlowFixture = {
   tenantId: string
   coachUserId: string
   sessionId: string
+  kelasName: string
   studentId: string
   studentName: string
+  secondStudentId: string
   checklistItemId: string
   checklistLabel: string
 }
@@ -105,6 +107,7 @@ export async function ensurePlan(): Promise<string> {
 export async function seedCoachFlow(): Promise<CoachFlowFixture> {
   const tenantId = await ensureBaseAuth()
   const passwordHash = await hashPassword(E2E_PASSWORD)
+  const stamp = Date.now()
 
   const coach = await db.user.upsert({
     where: { email: COACH_EMAIL },
@@ -152,7 +155,7 @@ export async function seedCoachFlow(): Promise<CoachFlowFixture> {
     },
   })
 
-  const kelasId = `e2e-kelas-${Date.now()}`
+  const kelasId = `e2e-kelas-${stamp}`
   const kelas = await db.kelas.create({
     data: {
       id: kelasId,
@@ -162,7 +165,7 @@ export async function seedCoachFlow(): Promise<CoachFlowFixture> {
     },
   })
 
-  const studentName = `Murid E2E ${Date.now()}`
+  const studentName = `Murid E2E ${stamp}`
   const student = await db.student.create({
     data: { tenantId, name: studentName },
   })
@@ -172,6 +175,14 @@ export async function seedCoachFlow(): Promise<CoachFlowFixture> {
       kelasId: kelas.id,
       studentId: student.id,
     },
+  })
+
+  // Second enrolled student drives the "Simpan & lanjut" anchor target.
+  const secondStudent = await db.student.create({
+    data: { tenantId, name: `Murid Kedua E2E ${stamp}` },
+  })
+  await db.enrollment.create({
+    data: { kelasId: kelas.id, studentId: secondStudent.id },
   })
 
   const session = await db.classSession.create({
@@ -186,8 +197,10 @@ export async function seedCoachFlow(): Promise<CoachFlowFixture> {
     tenantId,
     coachUserId: coach.id,
     sessionId: session.id,
+    kelasName: kelas.name,
     studentId: student.id,
     studentName,
+    secondStudentId: secondStudent.id,
     checklistItemId: checklist.id,
     checklistLabel,
   }

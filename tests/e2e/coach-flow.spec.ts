@@ -12,7 +12,10 @@ test.beforeAll(async () => {
 test.describe('coach: penilaian sesi', () => {
   test('buka session → submit skor → nilai tersimpan', async ({ page }) => {
     await loginCoach(page)
-    await page.goto(`/coach/sessions/${fixture.sessionId}`)
+    // Navigasi internal lewat klik link nav + baris sesi, bukan page.goto.
+    await page.getByRole('link', { name: 'Sesi Latihan' }).click()
+    await page.getByRole('link', { name: new RegExp(fixture.kelasName) }).click()
+    await expect(page).toHaveURL((url) => url.pathname.endsWith(fixture.sessionId))
 
     await expect(page.getByRole('heading', { name: 'Penilaian Sesi' })).toBeVisible()
     await expect(page.getByRole('heading', { name: fixture.studentName })).toBeVisible()
@@ -25,7 +28,13 @@ test.describe('coach: penilaian sesi', () => {
     await expect(target).toBeVisible()
     await target.fill('85')
 
-    await section.getByRole('button', { name: 'Simpan penilaian' }).click()
+    await section.getByRole('button', { name: 'Simpan & lanjut' }).click()
+
+    // "Simpan & lanjut" anchor target: seconds student's section.
+    await expect(page).toHaveURL(
+      (url) => url.hash === `#student-${fixture.secondStudentId}`,
+      { timeout: 15_000 },
+    )
 
     // Action has no toast — assert persistence via append-only SCORE row.
     await expect

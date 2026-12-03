@@ -6,21 +6,24 @@ describe('navLinksForRole', () => {
     expect(navLinksForRole('OWNER').map((link) => link.href)).toEqual(['/tenants'])
   })
 
-  it('admin melihat program, murid, dan policy', () => {
+  it('admin melihat program, murid, akun, policy, dan sesi latihan', () => {
     expect(navLinksForRole('ADMIN').map((link) => link.href)).toEqual([
       '/admin/programs',
       '/admin/students',
+      '/admin/users',
       '/admin/policy',
+      '/coach/sessions',
     ])
   })
 
-  it('coach tidak melihat link owner, parent, atau policy', () => {
+  it('coach melihat sesi latihan sebagai item pertama', () => {
     const hrefs = navLinksForRole('COACH').map((link) => link.href)
+    expect(hrefs[0]).toBe('/coach/sessions')
     expect(hrefs).not.toContain('/tenants')
     expect(hrefs).not.toContain('/parent/progress')
-    // Policy write actions are ADMIN-only — the link would FORBIDDEN for COACH.
+    // Policy and account setup write actions are ADMIN-only.
     expect(hrefs).not.toContain('/admin/policy')
-    expect(hrefs.length).toBeGreaterThan(0)
+    expect(hrefs).not.toContain('/admin/users')
   })
 
   it('parent hanya melihat progres anak', () => {
@@ -40,5 +43,7 @@ describe('navLinksForRole', () => {
     expect(labels.every((label) => label.length > 0)).toBe(true)
     expect(labels).toContain('Murid')
     expect(labels).toContain('Progres Anak')
+    expect(labels).toContain('Pelatih & Wali')
+    expect(labels).toContain('Sesi Latihan')
   })
 })

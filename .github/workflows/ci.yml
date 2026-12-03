@@ -50,7 +50,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # ESLint is not configured yet — run lint only once a config lands.
+      # ESLint sudah terkonfigurasi (eslint.config.mjs) dan script lint tersedia.
       - name: Lint (when configured)
         if: ${{ hashFiles('.eslintrc.json', '.eslintrc.js', '.eslintrc.mjs', '.eslintrc.cjs', 'eslint.config.js', 'eslint.config.mjs', 'eslint.config.ts') != '' }}
         run: npm run lint
